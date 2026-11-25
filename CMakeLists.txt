@@ -1,0 +1,114 @@
+cmake_minimum_required(VERSION 3.24)
+
+project(FastRoute VERSION 1.0.0 DESCRIPTION "Route analysis for orienteering" LANGUAGES C CXX)
+
+set(CMAKE_CXX_STANDARD 20)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_AUTOMOC ON)
+set(CMAKE_AUTORCC ON)
+set(CMAKE_AUTOUIC ON)
+set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
+
+option(FASTROUTE_BUILD_TESTS "Build unit tests" ON)
+
+# Make vcpkg manifest packages (installed by tools/vcpkg-install.cmd) discoverable.
+if(EXISTS "${CMAKE_SOURCE_DIR}/vcpkg_installed/x64-windows")
+    list(APPEND CMAKE_PREFIX_PATH "${CMAKE_SOURCE_DIR}/vcpkg_installed/x64-windows")
+endif()
+
+find_package(Qt6 6.5 REQUIRED COMPONENTS Core Gui Widgets Network Concurrent Pdf SerialPort Svg)
+qt_standard_project_setup()
+
+find_package(libheif CONFIG QUIET)
+find_package(miniz CONFIG QUIET)
+
+if(MSVC)
+    add_compile_options(/W3 /utf-8 /permissive- /Zc:__cplusplus /MP /bigobj)
+    add_compile_definitions(_USE_MATH_DEFINES NOMINMAX WIN32_LEAN_AND_MEAN _CRT_SECURE_NO_WARNINGS)
+endif()
+
+# ---------------------------------------------------------------------------
+# Core library: data model, algorithms, importers, exporters, file formats.
+# ---------------------------------------------------------------------------
+file(GLOB_RECURSE FR_CORE_SOURCES CONFIGURE_DEPENDS
+    src/core/*.cpp src/core/*.h
+    src/io/*.cpp src/io/*.h)
+add_library(fastroute_core STATIC ${FR_CORE_SOURCES})
+target_include_directories(fastroute_core PUBLIC src)
+target_link_libraries(fastroute_core PUBLIC Qt6::Core Qt6::Gui Qt6::Network Qt6::Concurrent Qt6::Pdf Qt6::Svg)
+
+if(libheif_FOUND)
+    target_link_libraries(fastroute_core PRIVATE heif)
+    target_compile_definitions(fastroute_core PRIVATE FR_HAVE_LIBHEIF=1)
+    message(STATUS "HEIC/HEIF: libheif")
+else()
+    message(STATUS "HEIC/HEIF: libheif not found - falling back to Windows Imaging Component")
+endif()
+if(WIN32)
+    target_link_libraries(fastroute_core PRIVATE windowscodecs ole32)
+endif()
+
+if(miniz_FOUND)
+    target_link_libraries(fastroute_core PUBLIC miniz::miniz)
+    target_compile_definitions(fastroute_core PUBLIC FR_HAVE_MINIZ=1)
+else()
+    message(WARNING "miniz not found - KMZ import/export disabled. Run tools/vcpkg-install.cmd")
+endif()
+
+# ---------------------------------------------------------------------------
+# GPS device readers (serial / USB devices)
+# ---------------------------------------------------------------------------
+file(GLOB_RECURSE FR_DEVICE_SOURCES CONFIGURE_DEPENDS src/devices/*.cpp src/devices/*.h)
+add_library(fastroute_devices STATIC ${FR_DEVICE_SOURCES})
+target_link_libraries(fastroute_devices PUBLIC fastroute_core Qt6::SerialPort Qt6::Widgets)
+if(WIN32)
+    target_link_libraries(fastroute_devices PRIVATE setupapi)
+endif()
+
+# ---------------------------------------------------------------------------
+# UI library (widgets, dialogs, main window)
+# ---------------------------------------------------------------------------
+file(GLOB_RECURSE FR_UI_SOURCES CONFIGURE_DEPENDS src/ui/*.cpp src/ui/*.h src/ui/*.ui)
+add_library(fastroute_ui STATIC ${FR_UI_SOURCES})
+target_link_libraries(fastroute_ui PUBLIC fastroute_core fastroute_devices Qt6::Widgets)
+
+# ---------------------------------------------------------------------------
+# Application
+# ---------------------------------------------------------------------------
+set(FR_APP_SOURCES src/app/main.cpp resources/fastroute.qrc)
+if(WIN32)
+    list(APPEND FR_APP_SOURCES resources/fastroute.rc)
+endif()
+qt_add_executable(FastRoute WIN32 ${FR_APP_SOURCES})
+target_link_libraries(FastRoute PRIVATE fastroute_ui)
+set_target_properties(FastRoute PROPERTIES OUTPUT_NAME FastRoute)
+
+# Deploy Qt runtime next to the executable after build (Windows).
+if(WIN32)
+    get_target_property(_qmake Qt6::qmake IMPORTED_LOCATION)
+    get_filename_component(_qtbin "${_qmake}" DIRECTORY)
+    add_custom_command(TARGET FastRoute POST_BUILD
+        COMMAND "${_qtbin}/windeployqt.exe" --no-translations --no-system-d3d-compiler --no-opengl-sw
+                --no-compiler-runtime "$<TARGET_FILE:FastRoute>" > NUL 2>&1 || (exit 0)
+        COMMENT "Deploying Qt runtime")
+    if(libheif_FOUND OR miniz_FOUND)
+        add_custom_command(TARGET FastRoute POST_BUILD
+            COMMAND ${CMAKE_COMMAND} -E copy_if_different
+                    "$<TARGET_RUNTIME_DLLS:FastRoute>" "$<TARGET_FILE_DIR:FastRoute>"
+            COMMAND_EXPAND_LISTS)
+    endif()
+endif()
+
+# ---------------------------------------------------------------------------
+# Tests
+# ---------------------------------------------------------------------------
+if(FASTROUTE_BUILD_TESTS)
+    find_package(Qt6 REQUIRED COMPONENTS Test)
+    enable_testing()
+    file(GLOB FR_TEST_SOURCES CONFIGURE_DEPENDS tests/*.cpp tests/*.h)
+    if(FR_TEST_SOURCES)
+        add_executable(fr_tests ${FR_TEST_SOURCES})
+        target_link_libraries(fr_tests PRIVATE fastroute_core fastroute_devices Qt6::Test)
+        add_test(NAME fr_tests COMMAND fr_tests)
+    endif()
+endif()
