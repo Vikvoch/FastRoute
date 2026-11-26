@@ -140,4 +140,14 @@ bool RoutePropertyTypes::isMomentaneous(const QString& name) {
     return t && t->kind == RoutePropertyKind::Momentaneous;
 }
 
+RoutePropertyType makeRoutePropertyType(const RouteProperty& p) {
+    RoutePropertyType t(p.typeName());
+    if (auto m = dynamic_cast<const RouteMomentaneousProperty*>(&p)) t.setMomentaneousLocation(m->locations().location());
+    if (auto sp = dynamic_cast<const RouteSpanProperty*>(&p)) {
+        t.setSpanStart(sp->locations().start());
+        t.setSpanEnd(sp->locations().end());
+    }
+    return t;
+}
+
 }  // namespace fr::rp

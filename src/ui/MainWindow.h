@@ -1,0 +1,328 @@
+// Port of QuickRoute.UI.Main (the main window).
+#pragma once
+
+#include <QMainWindow>
+#include <QPointer>
+#include <optional>
+#include <vector>
+
+#include "core/Foundation.h"
+#include "core/Fwd.h"
+#include "ui/widgets/Canvas.h"
+
+class QAction;
+class QComboBox;
+class QDoubleSpinBox;
+class QLabel;
+class QLineEdit;
+class QListWidget;
+class QListWidgetItem;
+class QMenu;
+class QMimeData;
+class QSlider;
+class QSplitter;
+class QTableView;
+class QToolBar;
+class QToolButton;
+
+namespace fr::exporters {
+class ColorRangeProperties;
+}
+namespace fr::rp {
+class RoutePropertyCacheManager;
+}
+
+namespace fr::ui {
+
+class ColorRangeIntervalSlider;
+class LineGraphControl;
+class ScrollableLabel;
+class LapGridModel;
+class MomentaneousInfoPanel;
+class LapHistogramPanel;
+
+class MainWindow : public QMainWindow {
+    Q_OBJECT
+public:
+    explicit MainWindow(const ApplicationSettingsPtr& applicationSettings, QWidget* parent = nullptr);
+    ~MainWindow() override;
+
+    const ApplicationSettingsPtr& applicationSettings() const { return applicationSettings_; }
+
+    void updateUI();
+    // Main_Load: open the file given on the command line (or start a new document with it as route file).
+    // "/openingoogleearth <file>" is handled too (args without the program name).
+    void handleCommandLine(const QStringList& args);
+    bool openDocumentWithFileName(const QString& fileName, bool querySaveDocument);
+
+    // For tests.
+    Canvas* canvas() const { return canvas_; }
+    QTableView* lapGrid() const { return laps_; }
+    LineGraphControl* lineGraphControl() const { return lineGraph_; }
+    bool documentChanged() const { return documentChanged_; }
+    void setDocumentChangedForTest(bool v) { documentChanged_ = v; }
+
+protected:
+    void closeEvent(QCloseEvent* e) override;
+    void resizeEvent(QResizeEvent* e) override;
+    void dragEnterEvent(QDragEnterEvent* e) override;
+    void dropEvent(QDropEvent* e) override;
+    void changeEvent(QEvent* e) override;
+    bool eventFilter(QObject* watched, QEvent* event) override;
+
+private:
+    friend class LapGridModel;
+    friend class MomentaneousInfoPanel;
+    friend class LapHistogramPanel;
+    enum class SortOrder { Ascending, Descending };
+
+    void initializeComponent();
+    void retranslateUi();
+    QAction* makeAction(const QString& iconName, bool checkable = false);
+
+    WaypointAttribute selectedColorCodingAttribute() const;
+    void setSelectedColorCodingAttribute(WaypointAttribute v);
+    std::optional<WaypointAttribute> selectedSecondaryColorCodingAttribute() const;
+    void setSelectedSecondaryColorCodingAttribute(std::optional<WaypointAttribute> v);
+    bool updatingUINow() const { return updatingUINowCounter_ > 0; }
+
+    void newDocument(const QString& routeFileName = QString());
+    void initColorRangeIntervals();
+    static std::vector<double> getAutoAdjustColorRangeIntervalPercentages(WaypointAttribute attribute);
+    void openDocumentShowDialog();
+    bool openDocumentWithFileName(const QString& fileName, QuickRouteFileFormat fileFormat, bool querySaveDocument);
+    void populateSessionList();
+    void saveDocument();
+    void saveDocumentShowDialog();
+    void saveDocumentWithFileName(const QString& fileName);
+    int querySaveDocument();  // QMessageBox::Yes / No / Cancel
+    void exportImage();
+    void exportGpx();
+    void exportKmz();
+    void exportRouteData();
+    std::shared_ptr<exporters::ColorRangeProperties> getCurrentColorRangeProperties() const;
+    void openInGoogleEarth(const QString& documentFileName, std::optional<WaypointAttribute> colorCodingAttribute,
+                           std::optional<WaypointAttribute> secondaryColorCodingAttribute,
+                           const std::shared_ptr<exporters::ColorRangeProperties>& colorRangeProperties);
+    void openInGoogleEarth(const DocumentPtr& document, std::optional<WaypointAttribute> colorCodingAttribute,
+                           std::optional<WaypointAttribute> secondaryColorCodingAttribute,
+                           std::shared_ptr<exporters::ColorRangeProperties> colorRangeProperties);
+    void openMultipleFilesInGoogleEarth();
+    void openKmzInGoogleEarth(const QByteArray& kmz);
+    void undo();
+    void redo();
+    void changeStartTime();
+    void updateDynamicHelp();
+    void addActionToUndoStack(const actions::IActionPtr& action);
+    QIcon createRouteLineMaskColorImage(const QColor& maskColor) const;
+    void calculateLapInfo();
+    void setLapGridHeaders();
+    void sortLapGrid();
+    int selectedLapRow() const;
+    void selectLapRow(int row);
+    std::optional<double> parseColorRangeValue(const QString& text) const;
+    QString formatColorRangeValue(std::optional<double> value) const;
+    void showGradientEditor();
+    void updateZoom();
+    void resetMomentaneousInfo();
+    void createLapHistogram();
+    void validateAndFormatLapHistogramBinWidthValue();
+    void drawLapHistogram();
+    void exportLapHistogramImage();
+    void createLineGraph();
+    void drawLineGraph();
+    void validateAndFormatSmoothingIntervalLengthValue();
+    void validateAndFormatCircleTimeRadiusValue();
+    void resetActionStacks();
+    void updateRecentDocumentsListInMenu();
+    void updateAfterUndoRedo(const actions::IActionPtr& action);
+    void updateAfterAction(const actions::IActionPtr& action);
+    void handleMouseHover(const OptPL& pl, bool showMarker);
+    void calculateMomentaneousInfoLabelRectangles();
+    void updateMomentaneousInfo(const OptPL& pl);
+    void performFullRedraw();
+    void alphaAdjustSelectedLap();
+    void performColorRangeIntervalAutoAdjustment();
+    void beginWork();
+    void endWork();
+    QString getLapsInfoAsText() const;
+    void toggleFullScreen(bool visible);
+    void toggleRightPanel(bool visible);
+    void toggleBottomPanel(bool visible);
+    void updateColorRangeInterval(WaypointAttribute attribute, double minValue, double maxValue, bool setSlidersToMinAndMax);
+    void handleAction(const actions::IActionPtr& action);
+    void openInGoogleEarthFromCommandLine(const QString& fileName);
+    void handleDroppedFiles(const QMimeData* data);
+    void showHelp();
+    void selectUICulture();
+    void showExceptionMessageBox(const std::exception& e, const QString& title);
+    void showExceptionMessageBox(const QString& message, const std::exception& e, const QString& title);
+    RouteLineSettingsPtr currentRouteLineSettings() const;
+    numeric::ScaleCreatorBasePtr createScaleCreatorLikeSlider(double min, double max, int maxNoOfMarkers) const;
+    QString fileNameProposalBase() const;
+    // Shows a file dialog with a .NET-style filter; returns the file name (empty if cancelled) and the 1-based filter index.
+    QString showFileDialog(bool save, const QString& title, const QString& netFilter, const QString& directory,
+                           const QString& fileName, int* filterIndex);
+    QString initialFolder(int fileDialogType) const;
+    void setInitialFolder(int fileDialogType, const QString& fileName);
+
+    // Event handlers
+    void canvasDocumentChanged();
+    void canvasRouteMouseHover(const ParameterizedLocation& pl, bool isClose);
+    void canvasBeforeZoomChanged();
+    void canvasAfterZoomChanged();
+    void canvasCurrentSessionChanged();
+    void lapsSelectionChanged();
+    void lapsContextMenu(const QPoint& pos);
+    void lapsHeaderClicked(int column);
+    void sessionsCurrentRowChanged(int row);
+    void sessionsItemChanged(QListWidgetItem* item);
+    void lineGraphMouseHover(const OptPL& pl, bool isClose);
+    void lineGraphMouseDown(const OptPL& pl, bool isClose);
+    void momentaneousInfoContextMenu(const QPoint& pos);
+    void selectLapInfoColumns();
+    void selectMomentaneousInfoProperties();
+    void colorCodingAttributesChanged();
+    void colorRangeStartValueLeave();
+    void colorRangeEndValueLeave();
+    void colorRangeIntervalSliderStartValueChanging();
+    void colorRangeIntervalSliderEndValueChanging();
+    void colorRangeIntervalSliderStartValueChanged();
+    void colorRangeIntervalSliderEndValueChanged();
+    void gradientAlphaAdjustmentValueChanged();
+    void gradientAlphaAdjustmentReleased();
+    void routeLineMaskColorButtonClick();
+    void colorRangeIntervalButtonClick();
+    void routeLineMaskVisibleChanged();
+    void routeLineWidthChanged();
+    void routeLineMaskWidthChanged();
+    void setMouseTool(Canvas::MouseTool tool);
+
+    ApplicationSettingsPtr applicationSettings_;
+    std::shared_ptr<rp::RoutePropertyCacheManager> cacheManager_;
+
+    // Widgets
+    Canvas* canvas_ = nullptr;
+    ScrollableLabel* dynamicHelpLabel_ = nullptr;
+    QSplitter* verticalSplitter_ = nullptr;
+    QSplitter* horizontalSplitter_ = nullptr;
+    QWidget* rightPanel_ = nullptr;
+    QSplitter* rightSplitter_ = nullptr;
+    QWidget* sessionPanel_ = nullptr;
+    QListWidget* sessions_ = nullptr;
+    QWidget* lapGridPanel_ = nullptr;
+    QLabel* lapsLabel_ = nullptr;
+    QTableView* laps_ = nullptr;
+    LapGridModel* lapModel_ = nullptr;
+    QWidget* lapHistogramContainerPanel_ = nullptr;
+    LapHistogramPanel* lapHistogramPanel_ = nullptr;
+    QToolBar* lapHistogramToolstrip_ = nullptr;
+    QAction* exportLapHistogramImage_ = nullptr;
+    QAction* lapHistogramToolstripSeparator1_ = nullptr;
+    QLabel* lapHistogramBinWidthLabel_ = nullptr;
+    QLineEdit* lapHistogramBinWidth_ = nullptr;
+    QWidget* bottomPanel_ = nullptr;
+    LineGraphControl* lineGraph_ = nullptr;
+    MomentaneousInfoPanel* momentaneousInfoPanel_ = nullptr;
+
+    QToolBar* toolStrip_ = nullptr;
+    QToolBar* routeAppearanceToolstrip_ = nullptr;
+    QComboBox* colorCodingAttributes_ = nullptr;
+    QLineEdit* colorRangeStartValue_ = nullptr;
+    ColorRangeIntervalSlider* colorRangeIntervalSlider_ = nullptr;
+    QLineEdit* colorRangeEndValue_ = nullptr;
+    QAction* colorRangeIntervalButton_ = nullptr;
+    QAction* toolStripAutoAdjustColorRangeInterval_ = nullptr;
+    QSlider* gradientAlphaAdjustment_ = nullptr;
+    QLabel* routeLineWidthLabel_ = nullptr;
+    QDoubleSpinBox* routeLineWidth_ = nullptr;
+    QAction* routeLineMaskVisible_ = nullptr;
+    QDoubleSpinBox* routeLineMaskWidth_ = nullptr;
+    QAction* routeLineMaskColorButton_ = nullptr;
+    QLabel* secondaryColorCodingAttributeLabel_ = nullptr;
+    QComboBox* secondaryColorCodingAttributes_ = nullptr;
+    QLabel* smoothingIntervalLengthLabel_ = nullptr;
+    QLineEdit* smoothingIntervalLength_ = nullptr;
+    QLabel* circleTimeRadiusLabel_ = nullptr;
+    QLineEdit* circleTimeRadius_ = nullptr;
+    std::vector<QAction*> routeAppearanceWidgetActions_;
+
+    QAction* toolStripNew_ = nullptr;
+    QAction* toolStripOpen_ = nullptr;
+    QAction* toolStripSave_ = nullptr;
+    QAction* toolStripUndo_ = nullptr;
+    QAction* toolStripRedo_ = nullptr;
+    QComboBox* toolStripZoom_ = nullptr;
+    QAction* toolStripZoomAction_ = nullptr;
+    QAction* toolStripToolPointer_ = nullptr;
+    QAction* toolStripToolAdjustRoute_ = nullptr;
+    QAction* toolStripToolLap_ = nullptr;
+    QAction* toolStripToolCut_ = nullptr;
+    QAction* toolStripToolZoomIn_ = nullptr;
+    QAction* toolStripToolZoomOut_ = nullptr;
+    QAction* tstSeparator4_ = nullptr;
+    QAction* toolStripOpenInGoogleEarth_ = nullptr;
+    QAction* tstToolsSeparator_ = nullptr;
+    QAction* toolStripFullScreen_ = nullptr;
+    QAction* toolStripRightPanelVisible_ = nullptr;
+    QAction* toolStripBottomPanelVisible_ = nullptr;
+    QAction* toolStripHelp_ = nullptr;
+
+    QMenu* menuFile_ = nullptr;
+    QMenu* menuFileExport_ = nullptr;
+    QMenu* menuEdit_ = nullptr;
+    QMenu* menuView_ = nullptr;
+    QMenu* menuTools_ = nullptr;
+    QMenu* menuSettings_ = nullptr;
+    QMenu* menuHelp_ = nullptr;
+    QAction* menuFileNew_ = nullptr;
+    QAction* menuFileOpen_ = nullptr;
+    QAction* menuFileSave_ = nullptr;
+    QAction* menuFileSaveAs_ = nullptr;
+    QAction* menuFileExportImage_ = nullptr;
+    QAction* menuFileExportGPX_ = nullptr;
+    QAction* menuFileExportKMZ_ = nullptr;
+    QAction* menuFileExportRouteData_ = nullptr;
+    QAction* menuFileImportSessions_ = nullptr;
+    QAction* menuFileRecentDocumentsSeparator_ = nullptr;
+    QAction* menuFileSeparator1_ = nullptr;
+    QAction* menuFileExit_ = nullptr;
+    QAction* menuEditUndo_ = nullptr;
+    QAction* menuEditRedo_ = nullptr;
+    QAction* menuEditSeparator1_ = nullptr;
+    QAction* menuEditChangeStartTime_ = nullptr;
+    QAction* menuViewFullScreen_ = nullptr;
+    QAction* menuViewRightPanelVisible_ = nullptr;
+    QAction* menuViewBottomPanelVisible_ = nullptr;
+    QAction* menuToolsOpenInGoogleEarth_ = nullptr;
+    QAction* menuToolsOpenMultipleFilesInGoogleEarth_ = nullptr;
+    QAction* menuSettingsLanguage_ = nullptr;
+    QAction* menuHelpHelp_ = nullptr;
+    QAction* menuHelpAbout_ = nullptr;
+    std::vector<QAction*> recentDocumentActions_;
+
+    // State
+    QString untitledDocumentFileNameProposal_;
+    bool documentChanged_ = false;
+    ColorfulHistogramPtr lapHistogram_;
+    std::vector<LapInfoPtr> lapInfoList_;
+    std::vector<std::pair<QString, QRect>> momentaneousInfoLabelRectangles_;
+    int updatingUINowCounter_ = 0;
+    bool startingUpNow_ = true;
+    bool updatingZoomNow_ = false;
+    bool openingDocumentNow_ = false;
+    std::vector<actions::IActionPtr> undoStack_;
+    std::vector<actions::IActionPtr> redoStack_;
+    int workLevel_ = 0;
+    int lapSortOrderColumnIndex_ = 0;
+    SortOrder lapSortOrder_ = SortOrder::Ascending;
+    int lapIndexToDelete_ = 0;
+    // MainFormState (full screen)
+    bool fullScreen_ = false;
+    Qt::WindowStates savedWindowState_;
+    QRect savedGeometry_;
+    bool savedRightPanelVisible_ = true;
+    bool savedBottomPanelVisible_ = true;
+};
+
+}  // namespace fr::ui

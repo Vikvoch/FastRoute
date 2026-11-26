@@ -88,6 +88,8 @@ public:
 
     // FastRoute: the widget the map is drawn on (the original canvasPanel); for tests / cursor queries.
     QWidget* canvasPanel() const { return canvasPanel_; }
+    // FastRoute: canvas panel coordinates of a map image location (original-size pixels); for tests.
+    QPoint mapToPanel(const PointD& mapLocation) const;
 
 signals:
     void documentChanged();

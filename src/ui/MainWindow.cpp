@@ -1,0 +1,2787 @@
+// Port of QuickRoute.UI.Main.
+#include "ui/MainWindow.h"
+
+#include <QAbstractTableModel>
+#include <QApplication>
+#include <QBuffer>
+#include <QClipboard>
+#include <QCloseEvent>
+#include <QComboBox>
+#include <QDateTime>
+#include <QDesktopServices>
+#include <QDir>
+#include <QDoubleSpinBox>
+#include <QDragEnterEvent>
+#include <QDropEvent>
+#include <QFile>
+#include <QFileDialog>
+#include <QFileInfo>
+#include <QHeaderView>
+#include <QIcon>
+#include <QLabel>
+#include <QLineEdit>
+#include <QListWidget>
+#include <QMenu>
+#include <QMenuBar>
+#include <QMessageBox>
+#include <QMimeData>
+#include <QKeyEvent>
+#include <QMouseEvent>
+#include <QRegularExpression>
+#include <QScrollBar>
+#include <QStyle>
+#include <QPainter>
+#include <QSlider>
+#include <QSplitter>
+#include <QStandardPaths>
+#include <QTableView>
+#include <QTimer>
+#include <QToolBar>
+#include <QToolButton>
+#include <QUrl>
+#include <QVBoxLayout>
+#include <algorithm>
+#include <cmath>
+
+#include "core/AdjustedRoute.h"
+#include "core/ApplicationSettings.h"
+#include "core/ColorRange.h"
+#include "core/ColorRangeIntervalSliderSettings.h"
+#include "core/Document.h"
+#include "core/DocumentSettings.h"
+#include "core/ExternalRoutePropertyRetriever.h"
+#include "core/FileFormatManager.h"
+#include "core/Gradient.h"
+#include "core/GraphicsUtil.h"
+#include "core/JpegEncodingInfo.h"
+#include "core/Lap.h"
+#include "core/LapCollection.h"
+#include "core/LapHistogramSettings.h"
+#include "core/LapInfo.h"
+#include "core/LapType.h"
+#include "core/Map.h"
+#include "core/PngEncodingInfo.h"
+#include "core/QuickRouteFileFormat.h"
+#include "core/Route.h"
+#include "core/RouteLineSettings.h"
+#include "core/Session.h"
+#include "core/SessionCollection.h"
+#include "core/SessionInfo.h"
+#include "core/SessionPerson.h"
+#include "core/SessionSettings.h"
+#include "core/Strings.h"
+#include "core/TiffEncodingInfo.h"
+#include "core/Waypoint.h"
+#include "core/WaypointAttributeString.h"
+#include "core/actions/AddLapAction.h"
+#include "core/actions/AddTimeOffsetToSessionAction.h"
+#include "core/actions/CutRouteAction.h"
+#include "core/actions/DeleteLapAction.h"
+#include "core/actions/EditLapAction.h"
+#include "core/actions/IAction.h"
+#include "core/actions/TrimRouteAndAddLapsAction.h"
+#include "core/exporters/ColorRangeProperties.h"
+#include "core/exporters/ImageExporterProperties.h"
+#include "core/numeric/DoubleScaleCreator.h"
+#include "core/numeric/IntConverter.h"
+#include "core/numeric/IntScaleCreator.h"
+#include "core/numeric/NumericConverter.h"
+#include "core/numeric/TimeConverter.h"
+#include "core/numeric/TimeScaleCreator.h"
+#include "core/routeproperties/RouteProperties.h"
+#include "core/routeproperties/RouteProperty.h"
+#include "core/routeproperties/RoutePropertyCacheManager.h"
+#include "core/routeproperties/RoutePropertyTypes.h"
+#include "io/ImageLoader.h"
+#include "ui/dialogs/AboutBox.h"
+#include "ui/dialogs/AddSessionsForm.h"
+#include "ui/dialogs/ColorChooser.h"
+#include "ui/dialogs/ColorRangeIntervalEditor.h"
+#include "ui/dialogs/CreateNewForm.h"
+#include "ui/dialogs/ExceptionMessageBox.h"
+#include "ui/dialogs/ExportImageSizeAndQualitySelector.h"
+#include "ui/dialogs/ExportImageSizeSelector.h"
+#include "ui/dialogs/ExportRouteDataDialog.h"
+#include "ui/dialogs/GradientEditor.h"
+#include "ui/dialogs/KmlPropertySelectorDialog.h"
+#include "ui/dialogs/OpenMultipleFilesInGoogleEarthDialog.h"
+#include "ui/dialogs/SelectRoutePropertyTypesForm.h"
+#include "ui/dialogs/SelectUICultureForm.h"
+#include "ui/dialogs/TimeDialog.h"
+#include "ui/widgets/ColorRangeIntervalSlider.h"
+#include "ui/widgets/DragDropManager.h"
+#include "ui/widgets/LapGridViewPrinter.h"
+#include "ui/widgets/LineGraphControl.h"
+#include "ui/widgets/ScrollableLabel.h"
+
+#if __has_include("core/exporters/ImageExporter.h")
+#include "core/exporters/ImageExporter.h"
+#define FR_HAVE_IMAGE_EXPORTER 1
+#endif
+#if __has_include("core/exporters/GpxExporter.h")
+#include "core/exporters/GpxExporter.h"
+#define FR_HAVE_GPX_EXPORTER 1
+#endif
+#if __has_include("core/exporters/RouteDataExporter.h")
+#include "core/exporters/RouteDataExporter.h"
+#define FR_HAVE_ROUTEDATA_EXPORTER 1
+#endif
+#if __has_include("core/exporters/KmlExporter.h") && defined(FR_HAVE_IMAGE_EXPORTER)
+#include "core/exporters/KmlExporter.h"
+#define FR_HAVE_KML_EXPORTER 1
+#endif
+#if __has_include("core/exporters/KmlMultipleFilesExporter.h")
+#include "core/exporters/KmlMultipleFilesExporter.h"
+#define FR_HAVE_KML_MULTIPLE_FILES_EXPORTER 1
+#endif
+#include "core/exporters/KmlMultipleFileExporterProperties.h"
+#include "core/exporters/KmlProperties.h"
+#include "core/exporters/ExportRouteDataSettings.h"
+#if __has_include("core/LineGraph.h")
+#include "core/LineGraph.h"
+#define FR_HAVE_LINEGRAPH 1
+#endif
+#if __has_include("core/ColorfulHistogram.h")
+#include "core/ColorfulHistogram.h"
+#define FR_HAVE_COLORFUL_HISTOGRAM 1
+#endif
+
+namespace fr::ui {
+
+namespace {
+
+constexpr WaypointAttribute kColorCodingAttributes[] = {WaypointAttribute::Pace,     WaypointAttribute::Speed,
+                                                        WaypointAttribute::HeartRate, WaypointAttribute::Altitude,
+                                                        WaypointAttribute::DirectionDeviationToNextLap,
+                                                        WaypointAttribute::MapReadingDuration};
+
+// Util.GetNumericConverterFromWaypointAttribute
+numeric::NumericConverterPtr getNumericConverterFromWaypointAttribute(WaypointAttribute wa) {
+    switch (wa) {
+        case WaypointAttribute::Pace:
+        case WaypointAttribute::MapReadingDuration:
+            return std::make_shared<numeric::TimeConverter>(numeric::TimeConverter::TimeConverterType::ElapsedTime);
+        case WaypointAttribute::Speed:
+            return std::make_shared<numeric::NumericConverter>();
+        case WaypointAttribute::DirectionDeviationToNextLap: {
+            auto c = std::make_shared<numeric::NumericConverter>();
+            c->setNoOfDecimals(0);
+            return c;
+        }
+        default:
+            return std::make_shared<numeric::IntConverter>();
+    }
+}
+
+QString gradientsFolder() {
+    return QDir(QStandardPaths::writableLocation(QStandardPaths::AppDataLocation)).filePath("Gradients");
+}
+
+// Util.GetGradientsInFolder
+std::vector<GradientPtr> getGradientsInFolder(const QString& path) {
+    std::vector<GradientPtr> result;
+    QDir dir(path);
+    if (!dir.exists()) return result;
+    for (const QFileInfo& fi : dir.entryInfoList(QDir::Files, QDir::Name)) {
+        if (GradientPtr g = Gradient::load(fi.absoluteFilePath())) result.push_back(g);
+    }
+    return result;
+}
+
+// Util.SaveGradientsToFolder
+void saveGradientsToFolder(const std::vector<GradientPtr>& gradients, const QString& path) {
+    QDir().mkpath(path);
+    int i = 0;
+    for (const auto& g : gradients) {
+        QString base = g->name();
+        base.replace(QRegularExpression(R"([\\/:*?"<>|])"), "_");
+        if (base.isEmpty()) base = "Gradient";
+        QString fileName = QDir(path).filePath(QString("%1_%2.gradient").arg(++i, 3, 10, QChar('0')).arg(base));
+        g->save(fileName);
+    }
+}
+
+// Util.PathShortener (PathCompactPathEx): shortens a path to at most 'length' characters.
+QString pathShortener(const QString& path, int length) {
+    const QString p = QDir::toNativeSeparators(path);
+    if (p.length() <= length) return p;
+    const int sep = p.lastIndexOf(QDir::separator());
+    const QString fileName = sep >= 0 ? p.mid(sep) : p;
+    const int keep = length - 3 - fileName.length();
+    if (keep <= 0) return "..." + fileName.right(std::max(0, length - 3));
+    return p.left(keep) + "..." + fileName;
+}
+
+QString routePropertyNameAndValueFormat(const QString& typeName) {
+    const rp::RoutePropertyTypeInfo* info = rp::RoutePropertyTypes::find(typeName);
+    QString fmt = info ? info->nameAndValueFormat() : QString();
+    if (fmt.isEmpty() && typeName.contains("FromStart")) {
+        const rp::RoutePropertyTypeInfo* info2 = rp::RoutePropertyTypes::find(QString(typeName).replace("FromStart", ""));
+        if (info2) fmt = info2->nameAndValueFormat();
+    }
+    return fmt;
+}
+
+}  // namespace
+
+// -----------------------------------------------------------------------------------------------
+// Lap grid model (DataGridView in virtual mode)
+
+class LapGridModel : public QAbstractTableModel {
+public:
+    explicit LapGridModel(MainWindow* w) : QAbstractTableModel(w), w_(w) {}
+    void reset(int rows, int columns) {
+        beginResetModel();
+        rows_ = rows;
+        columns_ = columns;
+        headers_.assign(static_cast<size_t>(columns), QString());
+        endResetModel();
+    }
+    void setHeader(int column, const QString& text) {
+        if (column >= 0 && column < columns_) headers_[static_cast<size_t>(column)] = text;
+    }
+    void refresh() {
+        if (rows_ > 0 && columns_ > 0) emit dataChanged(index(0, 0), index(rows_ - 1, columns_ - 1));
+        emit headerDataChanged(Qt::Horizontal, 0, std::max(0, columns_ - 1));
+    }
+    int rowCount(const QModelIndex& parent = {}) const override { return parent.isValid() ? 0 : rows_; }
+    int columnCount(const QModelIndex& parent = {}) const override { return parent.isValid() ? 0 : columns_; }
+    QString cellText(int row, int column) const {
+        const auto& list = w_->lapInfoList_;
+        if (row < 0 || row >= static_cast<int>(list.size())) return QString();
+        if (row == static_cast<int>(list.size()) - 1 && column == 0) return Strings::Total();
+        const auto props = list[static_cast<size_t>(row)]->getProperties();
+        if (column < 0 || column >= static_cast<int>(props.size()) || !props[static_cast<size_t>(column)]) return QString();
+        const auto& p = props[static_cast<size_t>(column)];
+        if (p->typeName() == rp::BlankRouteProperty::staticTypeName()) return "-";
+        return p->toString();
+    }
+    QVariant data(const QModelIndex& idx, int role) const override {
+        if (!idx.isValid()) return {};
+        switch (role) {
+            case Qt::DisplayRole:
+                return cellText(idx.row(), idx.column());
+            case Qt::TextAlignmentRole:
+                return QVariant::fromValue(Qt::AlignRight | Qt::AlignVCenter);
+            case Qt::FontRole: {
+                QFont f("Calibri", 10);
+                if (idx.row() == rows_ - 1) f.setBold(true);
+                return f;
+            }
+            case Qt::ToolTipRole: {
+                const auto& list = w_->lapInfoList_;
+                if (idx.row() >= static_cast<int>(list.size())) return {};
+                const auto props = list[static_cast<size_t>(idx.row())]->getProperties();
+                if (idx.column() >= static_cast<int>(props.size()) || !props[static_cast<size_t>(idx.column())]) return {};
+                const QString fmt = routePropertyNameAndValueFormat(props[static_cast<size_t>(idx.column())]->typeName());
+                if (fmt.isEmpty()) return {};
+                return fr::format(fmt, cellText(idx.row(), idx.column()));
+            }
+            default:
+                return {};
+        }
+    }
+    QVariant headerData(int section, Qt::Orientation orientation, int role) const override {
+        if (orientation == Qt::Horizontal && role == Qt::DisplayRole && section >= 0 && section < columns_)
+            return headers_[static_cast<size_t>(section)];
+        return QAbstractTableModel::headerData(section, orientation, role);
+    }
+
+private:
+    MainWindow* w_;
+    int rows_ = 0;
+    int columns_ = 0;
+    std::vector<QString> headers_;
+};
+
+// -----------------------------------------------------------------------------------------------
+// Momentaneous info panel
+
+class MomentaneousInfoPanel : public QWidget {
+public:
+    explicit MomentaneousInfoPanel(MainWindow* w) : QWidget(w), w_(w) {
+        setFont(QFont("Calibri", 9));
+        setContentsMargins(2, 1, 2, 0);  // Padding (2, 1, 2, 0)
+        setContextMenuPolicy(Qt::CustomContextMenu);
+    }
+    OptPL pl;
+    static constexpr int padL = 6, padT = 3, padR = 6, padB = 3;  // momentaneousInfoLabelPadding
+
+protected:
+    void paintEvent(QPaintEvent*) override {
+        QPainter g(this);
+        g.fillRect(rect(), palette().window());
+        g.setRenderHint(QPainter::TextAntialiasing);
+        const QColor controlLight = palette().color(QPalette::Midlight);
+        const QColor controlDark = palette().color(QPalette::Dark);
+        g.setPen(controlDark);
+        g.drawLine(0, 0, width() - 1, 0);
+        if (!pl || !w_->canvas_->currentSession()) return;
+        const SessionPtr session = w_->canvas_->currentSession();
+        const RoutePtr& route = session->route();
+        const OptPL lapStart = route->getLapStartParameterizedLocation(*pl);
+        const auto retriever = ExternalRoutePropertyRetriever(session->settings()).delegate();
+        g.setFont(font());
+        for (const auto& type : w_->applicationSettings_->momentaneousInfoPropertyTypes()) {
+            if (!type.selected) continue;
+            rp::RoutePropertyPtr property;
+            try {
+                property = rp::RoutePropertyTypes::create(type.routePropertyType, session, rp::RouteLocations(lapStart, pl), retriever);
+            } catch (const std::exception&) {
+                continue;
+            }
+            if (!property) continue;
+            QString fmt = routePropertyNameAndValueFormat(property->typeName());
+            if (fmt.isEmpty()) fmt = property->typeName() + ": {0}";
+            const QString s = rp::isNull(property->value()) ? fr::format(fmt, QString("-")) : fr::format(fmt, property->toString());
+            const auto it = std::find_if(w_->momentaneousInfoLabelRectangles_.begin(), w_->momentaneousInfoLabelRectangles_.end(),
+                                         [&](const auto& p) { return p.first == type.routePropertyType; });
+            if (it == w_->momentaneousInfoLabelRectangles_.end()) continue;
+            const QRect r = it->second;
+            g.setPen(Qt::black);
+            g.drawText(r, Qt::AlignLeft | Qt::AlignTop | Qt::TextDontClip, s);
+            g.setPen(controlLight);
+            g.drawLine(r.right() + 1 + padR, r.top(), r.right() + 1 + padR, r.bottom() + 1);
+            g.setPen(controlDark);
+            g.drawLine(r.right() + 2 + padR, r.top(), r.right() + 2 + padR, r.bottom() + 1);
+        }
+    }
+
+private:
+    MainWindow* w_;
+};
+
+// -----------------------------------------------------------------------------------------------
+// Lap histogram panel
+
+class LapHistogramPanel : public QWidget {
+public:
+    explicit LapHistogramPanel(MainWindow* w) : QWidget(w), w_(w) { setContentsMargins(4, 4, 4, 4); }
+
+protected:
+    void paintEvent(QPaintEvent*) override {
+        QPainter g(this);
+        g.fillRect(rect(), palette().window());
+#ifdef FR_HAVE_COLORFUL_HISTOGRAM
+        if (w_->lapHistogram_) {
+            const QMargins m = contentsMargins();
+            const QRectF r(m.left(), m.top(), width() - m.left() - m.right(), height() - m.top() - m.bottom());
+            w_->lapHistogram_->draw(g, r);
+        }
+#endif
+    }
+
+private:
+    MainWindow* w_;
+};
+
+// -----------------------------------------------------------------------------------------------
+// Construction
+
+MainWindow::MainWindow(const ApplicationSettingsPtr& applicationSettings, QWidget* parent)
+    : QMainWindow(parent), applicationSettings_(applicationSettings ? applicationSettings : std::make_shared<ApplicationSettings>()) {
+    startingUpNow_ = true;
+    cacheManager_ = std::make_shared<rp::RoutePropertyCacheManager>();
+    initializeComponent();
+
+    toolStripZoom_->setCurrentText("100 %");
+    gradientAlphaAdjustment_->setRange(-10, 10);
+    {
+        const QSignalBlocker b1(colorCodingAttributes_), b2(secondaryColorCodingAttributes_);
+        for (WaypointAttribute a : kColorCodingAttributes) colorCodingAttributes_->addItem(WaypointAttributeString(a).name(), static_cast<int>(a));
+        colorCodingAttributes_->setCurrentIndex(0);
+        secondaryColorCodingAttributes_->addItem(WaypointAttributeString(std::nullopt).name(), -1);
+        for (WaypointAttribute a : kColorCodingAttributes)
+            secondaryColorCodingAttributes_->addItem(WaypointAttributeString(a).name(), static_cast<int>(a));
+        secondaryColorCodingAttributes_->setCurrentIndex(0);
+    }
+    routeLineWidth_->setDecimals(1);
+    routeLineMaskWidth_->setDecimals(1);
+    updateUI();
+    updateRecentDocumentsListInMenu();
+    startingUpNow_ = false;
+
+    // Window state persistence (FastRoute; the original always started maximized).
+    const QSize size = applicationSettings_->windowSize();
+    if (size.width() > 100 && size.height() > 100) {
+        resize(size);
+        move(applicationSettings_->windowLocation());
+    } else {
+        resize(1024, 600);
+    }
+}
+
+MainWindow::~MainWindow() = default;
+
+QAction* MainWindow::makeAction(const QString& iconName, bool checkable) {
+    auto* a = new QAction(this);
+    if (!iconName.isEmpty()) a->setIcon(QIcon(":/icons/" + iconName + ".png"));
+    a->setCheckable(checkable);
+    return a;
+}
+
+void MainWindow::initializeComponent() {
+    setWindowIcon(QIcon(":/FastRoute.ico"));
+    setFont(QFont("Calibri", 10));
+    setAcceptDrops(true);
+
+    // ---- Menus
+    menuFile_ = menuBar()->addMenu(QString());
+    menuFileNew_ = makeAction("menuFileNew");
+    menuFileNew_->setShortcut(QKeySequence(Qt::CTRL | Qt::Key_N));
+    menuFileOpen_ = makeAction("menuFileOpen");
+    menuFileOpen_->setShortcut(QKeySequence(Qt::CTRL | Qt::Key_O));
+    menuFileSave_ = makeAction("menuFileSave");
+    menuFileSave_->setShortcut(QKeySequence(Qt::CTRL | Qt::Key_S));
+    menuFileSaveAs_ = makeAction(QString());
+    menuFileSaveAs_->setShortcut(QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_S));
+    menuFile_->addAction(menuFileNew_);
+    menuFile_->addAction(menuFileOpen_);
+    menuFile_->addAction(menuFileSave_);
+    menuFile_->addAction(menuFileSaveAs_);
+    menuFileExport_ = menuFile_->addMenu(QString());
+    menuFileExportImage_ = makeAction(QString());
+    menuFileExportImage_->setShortcut(QKeySequence(Qt::CTRL | Qt::Key_I));
+    menuFileExportGPX_ = makeAction(QString());
+    menuFileExportGPX_->setShortcut(QKeySequence(Qt::CTRL | Qt::Key_G));
+    menuFileExportKMZ_ = makeAction(QString());
+    menuFileExportKMZ_->setShortcut(QKeySequence(Qt::CTRL | Qt::Key_K));
+    menuFileExportRouteData_ = makeAction(QString());
+    menuFileExportRouteData_->setShortcut(QKeySequence(Qt::CTRL | Qt::Key_D));
+    menuFileExport_->addActions({menuFileExportImage_, menuFileExportGPX_, menuFileExportKMZ_, menuFileExportRouteData_});
+    menuFileImportSessions_ = makeAction(QString());
+    menuFileImportSessions_->setVisible(false);  // menuFileImportSessions.Visible = False (resx)
+    menuFile_->addAction(menuFileImportSessions_);
+    menuFileRecentDocumentsSeparator_ = menuFile_->addSeparator();
+    menuFileSeparator1_ = menuFile_->addSeparator();
+    menuFileExit_ = makeAction(QString());
+    menuFile_->addAction(menuFileExit_);
+
+    menuEdit_ = menuBar()->addMenu(QString());
+    menuEditUndo_ = makeAction("menuEditUndo");
+    menuEditUndo_->setShortcut(QKeySequence(Qt::CTRL | Qt::Key_Z));
+    menuEditRedo_ = makeAction("menuEditRedo");
+    menuEditRedo_->setShortcut(QKeySequence(Qt::CTRL | Qt::Key_Y));
+    menuEdit_->addAction(menuEditUndo_);
+    menuEdit_->addAction(menuEditRedo_);
+    menuEditSeparator1_ = menuEdit_->addSeparator();
+    menuEditChangeStartTime_ = makeAction(QString());
+    menuEdit_->addAction(menuEditChangeStartTime_);
+
+    menuView_ = menuBar()->addMenu(QString());
+    menuViewFullScreen_ = makeAction("menuViewFullScreen", true);
+    menuViewFullScreen_->setShortcut(QKeySequence(Qt::Key_F11));
+    menuViewRightPanelVisible_ = makeAction("menuViewRightPanelVisible", true);
+    menuViewRightPanelVisible_->setChecked(true);
+    menuViewRightPanelVisible_->setShortcut(QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_R));
+    menuViewBottomPanelVisible_ = makeAction("menuViewBottomPanelVisible", true);
+    menuViewBottomPanelVisible_->setChecked(true);
+    menuViewBottomPanelVisible_->setShortcut(QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_B));
+    menuView_->addActions({menuViewFullScreen_, menuViewRightPanelVisible_, menuViewBottomPanelVisible_});
+
+    menuTools_ = menuBar()->addMenu(QString());
+    menuToolsOpenInGoogleEarth_ = makeAction("menuToolsOpenInGoogleEarth");
+    menuToolsOpenInGoogleEarth_->setShortcut(QKeySequence(Qt::CTRL | Qt::Key_E));
+    menuToolsOpenMultipleFilesInGoogleEarth_ = makeAction(QString());
+    menuToolsOpenMultipleFilesInGoogleEarth_->setShortcut(QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_E));
+    menuTools_->addActions({menuToolsOpenInGoogleEarth_, menuToolsOpenMultipleFilesInGoogleEarth_});
+
+    menuSettings_ = menuBar()->addMenu(QString());
+    menuSettingsLanguage_ = makeAction(QString());
+    menuSettings_->addAction(menuSettingsLanguage_);
+
+    menuHelp_ = menuBar()->addMenu(QString());
+    menuHelpHelp_ = makeAction("menuHelpHelp");
+    menuHelpAbout_ = makeAction(QString());
+    menuHelp_->addAction(menuHelpHelp_);
+    menuHelp_->addSeparator();
+    menuHelp_->addAction(menuHelpAbout_);
+
+    // ---- Main tool strip
+    toolStrip_ = addToolBar("toolStrip");
+    toolStrip_->setObjectName("toolStrip");
+    toolStrip_->setMovable(false);
+    toolStrip_->setIconSize(QSize(16, 16));
+    toolStripNew_ = makeAction("toolStripNew");
+    toolStripOpen_ = makeAction("toolStripOpen");
+    toolStripSave_ = makeAction("toolStripSave");
+    toolStripUndo_ = makeAction("toolStripUndo");
+    toolStripRedo_ = makeAction("toolStripRedo");
+    toolStrip_->addActions({toolStripNew_, toolStripOpen_, toolStripSave_});
+    toolStrip_->addSeparator();
+    toolStrip_->addActions({toolStripUndo_, toolStripRedo_});
+    toolStrip_->addSeparator();
+    toolStripZoom_ = new QComboBox(this);
+    toolStripZoom_->setEditable(true);
+    toolStripZoom_->addItems({"50 %", "75 %", "100 %", "125 %", "150 %", "200 %"});
+    toolStripZoom_->setFixedWidth(81);
+    toolStripZoom_->installEventFilter(this);
+    toolStripZoomAction_ = toolStrip_->addWidget(toolStripZoom_);
+    toolStrip_->addSeparator();
+    toolStripToolPointer_ = makeAction("toolStripToolPointer", true);
+    toolStripToolAdjustRoute_ = makeAction("toolStripToolAdjustRoute", true);
+    toolStripToolAdjustRoute_->setChecked(true);
+    toolStripToolLap_ = makeAction("toolStripToolLap", true);
+    toolStripToolCut_ = makeAction("toolStripToolCut", true);
+    toolStripToolZoomIn_ = makeAction("toolStripToolZoomIn", true);
+    toolStripToolZoomOut_ = makeAction("toolStripToolZoomOut", true);
+    toolStrip_->addActions({toolStripToolPointer_, toolStripToolAdjustRoute_, toolStripToolLap_, toolStripToolCut_, toolStripToolZoomIn_,
+                            toolStripToolZoomOut_});
+    tstSeparator4_ = toolStrip_->addSeparator();
+    toolStripOpenInGoogleEarth_ = makeAction("toolStripOpenInGoogleEarth");
+    toolStrip_->addAction(toolStripOpenInGoogleEarth_);
+    tstToolsSeparator_ = toolStrip_->addSeparator();
+    toolStripFullScreen_ = makeAction("toolStripFullScreen", true);
+    toolStripRightPanelVisible_ = makeAction("toolStripRightPanelVisible", true);
+    toolStripRightPanelVisible_->setChecked(true);
+    toolStripBottomPanelVisible_ = makeAction("toolStripBottomPanelVisible", true);
+    toolStripBottomPanelVisible_->setChecked(true);
+    toolStrip_->addActions({toolStripFullScreen_, toolStripRightPanelVisible_, toolStripBottomPanelVisible_});
+    toolStrip_->addSeparator();
+    toolStripHelp_ = makeAction("toolStripHelp");
+    toolStrip_->addAction(toolStripHelp_);
+
+    // ---- Route appearance tool strip (second row)
+    addToolBarBreak();
+    routeAppearanceToolstrip_ = addToolBar("routeAppearanceToolstrip");
+    routeAppearanceToolstrip_->setObjectName("routeAppearanceToolstrip");
+    routeAppearanceToolstrip_->setMovable(false);
+    routeAppearanceToolstrip_->setIconSize(QSize(16, 16));
+    colorCodingAttributes_ = new QComboBox(this);
+    colorCodingAttributes_->setFixedWidth(100);
+    routeAppearanceToolstrip_->addWidget(colorCodingAttributes_);
+    routeAppearanceToolstrip_->addSeparator();
+    colorRangeStartValue_ = new QLineEdit(this);
+    colorRangeStartValue_->setFixedWidth(40);
+    colorRangeStartValue_->setAlignment(Qt::AlignRight);
+    routeAppearanceToolstrip_->addWidget(colorRangeStartValue_);
+    colorRangeIntervalSlider_ = new ColorRangeIntervalSlider(this);
+    colorRangeIntervalSlider_->setFixedSize(200, 24);
+    routeAppearanceToolstrip_->addWidget(colorRangeIntervalSlider_);
+    colorRangeEndValue_ = new QLineEdit(this);
+    colorRangeEndValue_->setFixedWidth(40);
+    routeAppearanceToolstrip_->addWidget(colorRangeEndValue_);
+    colorRangeIntervalButton_ = makeAction("colorRangeIntervalButton");
+    toolStripAutoAdjustColorRangeInterval_ = makeAction("toolStripAutoAdjustColorRangeInterval", true);
+    routeAppearanceToolstrip_->addActions({colorRangeIntervalButton_, toolStripAutoAdjustColorRangeInterval_});
+    gradientAlphaAdjustment_ = new QSlider(Qt::Horizontal, this);
+    gradientAlphaAdjustment_->setFixedWidth(80);
+    gradientAlphaAdjustment_->installEventFilter(this);
+    routeAppearanceToolstrip_->addWidget(gradientAlphaAdjustment_);
+    routeAppearanceToolstrip_->addSeparator();
+    const auto imageLabel = [this](const QString& icon) {
+        auto* l = new QLabel(this);
+        l->setPixmap(QPixmap(":/icons/" + icon + ".png"));
+        l->setContentsMargins(1, 1, 2, 2);
+        return l;
+    };
+    routeLineWidthLabel_ = imageLabel("routeLineWidthLabel");
+    routeAppearanceToolstrip_->addWidget(routeLineWidthLabel_);
+    routeLineWidth_ = new QDoubleSpinBox(this);
+    routeLineWidth_->setRange(0, 100);
+    routeLineWidth_->setFixedWidth(52);
+    routeAppearanceToolstrip_->addWidget(routeLineWidth_);
+    routeLineMaskVisible_ = makeAction("routeLineMaskVisible", true);
+    routeAppearanceToolstrip_->addAction(routeLineMaskVisible_);
+    routeLineMaskWidth_ = new QDoubleSpinBox(this);
+    routeLineMaskWidth_->setRange(0, 100);
+    routeLineMaskWidth_->setFixedWidth(52);
+    routeAppearanceToolstrip_->addWidget(routeLineMaskWidth_);
+    routeLineMaskColorButton_ = makeAction("routeLineMaskColorButton");
+    routeAppearanceToolstrip_->addAction(routeLineMaskColorButton_);
+    routeAppearanceToolstrip_->addSeparator();
+    secondaryColorCodingAttributeLabel_ = imageLabel("secondaryColorCodingAttributeLabel");
+    routeAppearanceToolstrip_->addWidget(secondaryColorCodingAttributeLabel_);
+    secondaryColorCodingAttributes_ = new QComboBox(this);
+    secondaryColorCodingAttributes_->setFixedWidth(100);
+    routeAppearanceToolstrip_->addWidget(secondaryColorCodingAttributes_);
+    routeAppearanceToolstrip_->addSeparator();
+    smoothingIntervalLengthLabel_ = imageLabel("smoothingIntervalLengthLabel");
+    routeAppearanceToolstrip_->addWidget(smoothingIntervalLengthLabel_);
+    smoothingIntervalLength_ = new QLineEdit(this);
+    smoothingIntervalLength_->setFixedWidth(36);
+    routeAppearanceToolstrip_->addWidget(smoothingIntervalLength_);
+    routeAppearanceToolstrip_->addSeparator();
+    circleTimeRadiusLabel_ = imageLabel("circleTimeRadiusLabel");
+    routeAppearanceToolstrip_->addWidget(circleTimeRadiusLabel_);
+    circleTimeRadius_ = new QLineEdit(this);
+    circleTimeRadius_->setFixedWidth(36);
+    routeAppearanceToolstrip_->addWidget(circleTimeRadius_);
+    for (QLineEdit* e : {colorRangeStartValue_, colorRangeEndValue_, smoothingIntervalLength_, circleTimeRadius_}) e->installEventFilter(this);
+
+    // ---- Content
+    auto* central = new QWidget(this);
+    auto* centralLayout = new QVBoxLayout(central);
+    centralLayout->setContentsMargins(0, 0, 0, 0);
+    centralLayout->setSpacing(0);
+    verticalSplitter_ = new QSplitter(Qt::Vertical, central);
+    horizontalSplitter_ = new QSplitter(Qt::Horizontal, verticalSplitter_);
+
+    auto* canvasContainer = new QWidget(horizontalSplitter_);
+    auto* canvasLayout = new QVBoxLayout(canvasContainer);
+    canvasLayout->setContentsMargins(0, 0, 0, 0);
+    canvasLayout->setSpacing(0);
+    canvas_ = new Canvas(canvasContainer);
+    canvas_->setMaxZoom(2.0);
+    canvas_->setMinZoom(0.25);
+    canvas_->setSessionsToDraw(Canvas::SessionDrawingMode::Selected);
+    canvas_->setCurrentMouseTool(Canvas::MouseTool::AdjustRoute);
+    canvas_->setColorCodingAttribute(WaypointAttribute::Pace);
+    dynamicHelpLabel_ = new ScrollableLabel(canvasContainer);
+    dynamicHelpLabel_->setMinHeight(36);
+    dynamicHelpLabel_->setMaxHeight(36);
+    dynamicHelpLabel_->setFixedHeight(36);
+    canvasLayout->addWidget(canvas_, 1);
+    canvasLayout->addWidget(dynamicHelpLabel_);
+
+    rightPanel_ = new QWidget(horizontalSplitter_);
+    auto* rightLayout = new QVBoxLayout(rightPanel_);
+    rightLayout->setContentsMargins(0, 0, 0, 0);
+    rightSplitter_ = new QSplitter(Qt::Vertical, rightPanel_);
+    rightLayout->addWidget(rightSplitter_);
+    sessionPanel_ = new QWidget(rightSplitter_);
+    auto* sessionLayout = new QVBoxLayout(sessionPanel_);
+    sessionLayout->setContentsMargins(8, 8, 8, 0);
+    sessions_ = new QListWidget(sessionPanel_);
+    sessions_->setFlow(QListView::TopToBottom);
+    sessions_->setWrapping(true);  // MultiColumn
+    sessionLayout->addWidget(sessions_);
+    lapGridPanel_ = new QWidget(rightSplitter_);
+    auto* lapLayout = new QVBoxLayout(lapGridPanel_);
+    lapLayout->setContentsMargins(0, 0, 0, 0);
+    lapLayout->setSpacing(0);
+    lapsLabel_ = new QLabel(lapGridPanel_);
+    lapsLabel_->setContentsMargins(8, 8, 8, 8);
+    QFont boldFont = lapsLabel_->font();
+    boldFont.setBold(true);
+    lapsLabel_->setFont(boldFont);
+    laps_ = new QTableView(lapGridPanel_);
+    lapModel_ = new LapGridModel(this);
+    laps_->setModel(lapModel_);
+    laps_->setSelectionBehavior(QAbstractItemView::SelectRows);
+    laps_->setSelectionMode(QAbstractItemView::SingleSelection);
+    laps_->setEditTriggers(QAbstractItemView::NoEditTriggers);
+    laps_->verticalHeader()->setVisible(false);
+    laps_->verticalHeader()->setSectionResizeMode(QHeaderView::Fixed);
+    laps_->verticalHeader()->setDefaultSectionSize(QFontMetrics(QFont("Calibri", 10)).height() + 6);
+    laps_->horizontalHeader()->setSectionsClickable(true);
+    laps_->horizontalHeader()->setHighlightSections(false);
+    laps_->setFrameShape(QFrame::NoFrame);
+    laps_->setContextMenuPolicy(Qt::CustomContextMenu);
+    laps_->setWordWrap(false);
+    laps_->installEventFilter(this);
+    auto* lapGridMargin = new QWidget(lapGridPanel_);
+    auto* lapGridMarginLayout = new QVBoxLayout(lapGridMargin);
+    lapGridMarginLayout->setContentsMargins(8, 0, 8, 8);  // laps.Margin
+    lapGridMarginLayout->addWidget(laps_);
+    lapLayout->addWidget(lapsLabel_);
+    lapLayout->addWidget(lapGridMargin, 1);
+    lapHistogramContainerPanel_ = new QWidget(rightSplitter_);
+    auto* histLayout = new QVBoxLayout(lapHistogramContainerPanel_);
+    histLayout->setContentsMargins(0, 0, 0, 0);
+    histLayout->setSpacing(0);
+    lapHistogramPanel_ = new LapHistogramPanel(this);
+    lapHistogramToolstrip_ = new QToolBar(lapHistogramContainerPanel_);
+    lapHistogramToolstrip_->setIconSize(QSize(16, 16));
+    exportLapHistogramImage_ = makeAction("exportLapHistogramImage");
+    exportLapHistogramImage_->setVisible(false);
+    lapHistogramToolstrip_->addAction(exportLapHistogramImage_);
+    lapHistogramToolstripSeparator1_ = lapHistogramToolstrip_->addSeparator();
+    lapHistogramToolstripSeparator1_->setVisible(false);
+    lapHistogramBinWidthLabel_ = new QLabel(this);
+    lapHistogramToolstrip_->addWidget(lapHistogramBinWidthLabel_);
+    lapHistogramBinWidth_ = new QLineEdit(this);
+    lapHistogramBinWidth_->setFixedWidth(40);
+    lapHistogramBinWidth_->installEventFilter(this);
+    lapHistogramToolstrip_->addWidget(lapHistogramBinWidth_);
+    histLayout->addWidget(lapHistogramPanel_, 1);
+    histLayout->addWidget(lapHistogramToolstrip_);
+    rightSplitter_->setStretchFactor(0, 0);
+    rightSplitter_->setStretchFactor(1, 1);
+    rightSplitter_->setStretchFactor(2, 0);
+    rightSplitter_->setSizes({81, 300, 160});
+
+    bottomPanel_ = new QWidget(verticalSplitter_);
+    auto* bottomLayout = new QVBoxLayout(bottomPanel_);
+    bottomLayout->setContentsMargins(0, 1, 0, 0);
+    lineGraph_ = new LineGraphControl(bottomPanel_);
+#ifdef FR_HAVE_LINEGRAPH
+    lineGraph_->setGraph(std::make_shared<LineGraph>());
+#endif
+    bottomLayout->addWidget(lineGraph_);
+
+    horizontalSplitter_->addWidget(canvasContainer);
+    horizontalSplitter_->addWidget(rightPanel_);
+    horizontalSplitter_->setStretchFactor(0, 1);
+    horizontalSplitter_->setStretchFactor(1, 0);
+    horizontalSplitter_->setSizes({786, 233});
+    verticalSplitter_->addWidget(horizontalSplitter_);
+    verticalSplitter_->addWidget(bottomPanel_);
+    verticalSplitter_->setStretchFactor(0, 1);
+    verticalSplitter_->setStretchFactor(1, 0);
+    verticalSplitter_->setSizes({400, 100});
+    momentaneousInfoPanel_ = new MomentaneousInfoPanel(this);
+    momentaneousInfoPanel_->setFixedHeight(25);
+    centralLayout->addWidget(verticalSplitter_, 1);
+    centralLayout->addWidget(momentaneousInfoPanel_);
+    setCentralWidget(central);
+
+    retranslateUi();
+
+    // ---- Connections
+    connect(menuFileNew_, &QAction::triggered, this, [this] { newDocument(); });
+    connect(toolStripNew_, &QAction::triggered, this, [this] { newDocument(); });
+    connect(menuFileOpen_, &QAction::triggered, this, &MainWindow::openDocumentShowDialog);
+    connect(toolStripOpen_, &QAction::triggered, this, &MainWindow::openDocumentShowDialog);
+    connect(menuFileSave_, &QAction::triggered, this, &MainWindow::saveDocument);
+    connect(toolStripSave_, &QAction::triggered, this, &MainWindow::saveDocument);
+    connect(menuFileSaveAs_, &QAction::triggered, this, &MainWindow::saveDocumentShowDialog);
+    connect(menuFileExportImage_, &QAction::triggered, this, &MainWindow::exportImage);
+    connect(menuFileExportGPX_, &QAction::triggered, this, &MainWindow::exportGpx);
+    connect(menuFileExportKMZ_, &QAction::triggered, this, &MainWindow::exportKmz);
+    connect(menuFileExportRouteData_, &QAction::triggered, this, &MainWindow::exportRouteData);
+    connect(menuFileExit_, &QAction::triggered, this, &QWidget::close);
+    connect(menuFileImportSessions_, &QAction::triggered, this, [this] {
+        AddSessionsForm form(canvas_->document(), applicationSettings_, this);
+        if (form.exec() == QDialog::Accepted) {
+            canvas_->document()->setSessions(form.sessions());
+            SessionCollection selected;
+            for (const auto& s : *canvas_->document()->sessions()) selected.add(s);
+            canvas_->setSelectedSessions(selected);
+            updateUI();
+            updatingUINowCounter_++;
+            populateSessionList();
+            updatingUINowCounter_--;
+            canvas_->drawMap(Canvas::Route | Canvas::Markers);
+        }
+    });
+    connect(menuEditUndo_, &QAction::triggered, this, &MainWindow::undo);
+    connect(toolStripUndo_, &QAction::triggered, this, &MainWindow::undo);
+    connect(menuEditRedo_, &QAction::triggered, this, &MainWindow::redo);
+    connect(toolStripRedo_, &QAction::triggered, this, &MainWindow::redo);
+    connect(menuEditChangeStartTime_, &QAction::triggered, this, &MainWindow::changeStartTime);
+    connect(menuViewFullScreen_, &QAction::toggled, this, [this](bool c) { if (!updatingUINow()) toggleFullScreen(c); });
+    connect(toolStripFullScreen_, &QAction::toggled, this, [this](bool c) { if (!updatingUINow()) toggleFullScreen(c); });
+    connect(menuViewRightPanelVisible_, &QAction::toggled, this, [this](bool c) { if (!updatingUINow()) toggleRightPanel(c); });
+    connect(toolStripRightPanelVisible_, &QAction::toggled, this, [this](bool c) { if (!updatingUINow()) toggleRightPanel(c); });
+    connect(menuViewBottomPanelVisible_, &QAction::toggled, this, [this](bool c) { if (!updatingUINow()) toggleBottomPanel(c); });
+    connect(toolStripBottomPanelVisible_, &QAction::toggled, this, [this](bool c) { if (!updatingUINow()) toggleBottomPanel(c); });
+    connect(menuToolsOpenInGoogleEarth_, &QAction::triggered, this,
+            [this] { if (canvas_->document()) openInGoogleEarth(canvas_->document(), std::nullopt, std::nullopt, nullptr); });
+    connect(toolStripOpenInGoogleEarth_, &QAction::triggered, this,
+            [this] { if (canvas_->document()) openInGoogleEarth(canvas_->document(), std::nullopt, std::nullopt, nullptr); });
+    connect(menuToolsOpenMultipleFilesInGoogleEarth_, &QAction::triggered, this, &MainWindow::openMultipleFilesInGoogleEarth);
+    connect(menuSettingsLanguage_, &QAction::triggered, this, &MainWindow::selectUICulture);
+    connect(menuHelpHelp_, &QAction::triggered, this, &MainWindow::showHelp);
+    connect(toolStripHelp_, &QAction::triggered, this, &MainWindow::showHelp);
+    connect(menuHelpAbout_, &QAction::triggered, this, [this] {
+        AboutBox box(this);
+        box.exec();
+    });
+    connect(toolStripToolPointer_, &QAction::triggered, this, [this] { setMouseTool(Canvas::MouseTool::Pointer); });
+    connect(toolStripToolAdjustRoute_, &QAction::triggered, this, [this] { setMouseTool(Canvas::MouseTool::AdjustRoute); });
+    connect(toolStripToolZoomIn_, &QAction::triggered, this, [this] { setMouseTool(Canvas::MouseTool::ZoomIn); });
+    connect(toolStripToolZoomOut_, &QAction::triggered, this, [this] { setMouseTool(Canvas::MouseTool::ZoomOut); });
+    connect(toolStripToolCut_, &QAction::triggered, this, [this] { setMouseTool(Canvas::MouseTool::Cut); });
+    connect(toolStripToolLap_, &QAction::triggered, this, [this] { setMouseTool(Canvas::MouseTool::Lap); });
+    connect(toolStripZoom_, &QComboBox::activated, this, [this](int) { updateZoom(); });
+    connect(toolStripZoom_->lineEdit(), &QLineEdit::returnPressed, this, [this] {
+        updateZoom();
+        toolStripZoom_->lineEdit()->selectAll();
+    });
+
+    connect(canvas_, &Canvas::documentChanged, this, &MainWindow::canvasDocumentChanged);
+    connect(canvas_, &Canvas::beforeZoomChanged, this, &MainWindow::canvasBeforeZoomChanged);
+    connect(canvas_, &Canvas::afterZoomChanged, this, &MainWindow::canvasAfterZoomChanged);
+    connect(canvas_, &Canvas::routeMouseHover, this, &MainWindow::canvasRouteMouseHover);
+    connect(canvas_, &Canvas::currentSessionChanged, this, &MainWindow::canvasCurrentSessionChanged);
+    connect(canvas_, &Canvas::actionPerformed, this, &MainWindow::handleAction);
+    connect(canvas_, &Canvas::mouseLeave, this, &MainWindow::resetMomentaneousInfo);
+
+    connect(laps_->selectionModel(), &QItemSelectionModel::selectionChanged, this, [this] { lapsSelectionChanged(); });
+    connect(laps_, &QWidget::customContextMenuRequested, this, &MainWindow::lapsContextMenu);
+    connect(laps_->horizontalHeader(), &QHeaderView::sectionClicked, this, &MainWindow::lapsHeaderClicked);
+    connect(sessions_, &QListWidget::currentRowChanged, this, &MainWindow::sessionsCurrentRowChanged);
+    connect(sessions_, &QListWidget::itemChanged, this, &MainWindow::sessionsItemChanged);
+    connect(lineGraph_, &LineGraphControl::graphMouseHover, this, &MainWindow::lineGraphMouseHover);
+    connect(lineGraph_, &LineGraphControl::graphMouseDown, this, &MainWindow::lineGraphMouseDown);
+    lineGraph_->installEventFilter(this);
+    connect(momentaneousInfoPanel_, &QWidget::customContextMenuRequested, this, &MainWindow::momentaneousInfoContextMenu);
+    connect(exportLapHistogramImage_, &QAction::triggered, this, &MainWindow::exportLapHistogramImage);
+
+    connect(colorCodingAttributes_, &QComboBox::currentIndexChanged, this, [this](int) { colorCodingAttributesChanged(); });
+    connect(secondaryColorCodingAttributes_, &QComboBox::currentIndexChanged, this, [this](int) { colorCodingAttributesChanged(); });
+    connect(colorRangeIntervalSlider_, &ColorRangeIntervalSlider::colorRangeStartValueChanged, this,
+            &MainWindow::colorRangeIntervalSliderStartValueChanged);
+    connect(colorRangeIntervalSlider_, &ColorRangeIntervalSlider::colorRangeEndValueChanged, this,
+            &MainWindow::colorRangeIntervalSliderEndValueChanged);
+    connect(colorRangeIntervalSlider_, &ColorRangeIntervalSlider::colorRangeStartValueChanging, this,
+            &MainWindow::colorRangeIntervalSliderStartValueChanging);
+    connect(colorRangeIntervalSlider_, &ColorRangeIntervalSlider::colorRangeEndValueChanging, this,
+            &MainWindow::colorRangeIntervalSliderEndValueChanging);
+    connect(colorRangeIntervalSlider_, &ColorRangeIntervalSlider::colorRangeClicked, this, [this](QMouseEvent*) { showGradientEditor(); });
+    connect(colorRangeIntervalButton_, &QAction::triggered, this, &MainWindow::colorRangeIntervalButtonClick);
+    connect(toolStripAutoAdjustColorRangeInterval_, &QAction::toggled, this, [this](bool checked) {
+        if (!updatingUINow()) {
+            applicationSettings_->setAutoAdjustColorRangeInterval(checked);
+            if (checked) performColorRangeIntervalAutoAdjustment();
+        }
+    });
+    connect(gradientAlphaAdjustment_, &QSlider::valueChanged, this, [this](int) { gradientAlphaAdjustmentValueChanged(); });
+    connect(gradientAlphaAdjustment_, &QSlider::sliderReleased, this, &MainWindow::gradientAlphaAdjustmentReleased);
+    connect(routeLineMaskVisible_, &QAction::toggled, this, [this](bool) { routeLineMaskVisibleChanged(); });
+    connect(routeLineMaskColorButton_, &QAction::triggered, this, &MainWindow::routeLineMaskColorButtonClick);
+    connect(routeLineWidth_, &QDoubleSpinBox::valueChanged, this, [this](double) { routeLineWidthChanged(); });
+    connect(routeLineMaskWidth_, &QDoubleSpinBox::valueChanged, this, [this](double) { routeLineMaskWidthChanged(); });
+    connect(colorRangeStartValue_, &QLineEdit::returnPressed, this, [this] {
+        colorRangeStartValueLeave();
+        colorRangeStartValue_->selectAll();
+    });
+    connect(colorRangeEndValue_, &QLineEdit::returnPressed, this, [this] {
+        colorRangeEndValueLeave();
+        colorRangeEndValue_->selectAll();
+    });
+    connect(smoothingIntervalLength_, &QLineEdit::returnPressed, this, [this] {
+        validateAndFormatSmoothingIntervalLengthValue();
+        smoothingIntervalLength_->selectAll();
+    });
+    connect(circleTimeRadius_, &QLineEdit::returnPressed, this, [this] {
+        validateAndFormatCircleTimeRadiusValue();
+        circleTimeRadius_->selectAll();
+    });
+    connect(lapHistogramBinWidth_, &QLineEdit::returnPressed, this, [this] {
+        validateAndFormatLapHistogramBinWidthValue();
+        lapHistogramBinWidth_->selectAll();
+    });
+}
+
+void MainWindow::retranslateUi() {
+    menuFile_->setTitle(tr("&File"));
+    menuFileNew_->setText(tr("&New..."));
+    menuFileOpen_->setText(tr("&Open..."));
+    menuFileSave_->setText(tr("&Save"));
+    menuFileSaveAs_->setText(tr("Save &as..."));
+    menuFileExport_->setTitle(tr("&Export"));
+    menuFileExportImage_->setText(tr("&Image..."));
+    menuFileExportGPX_->setText(tr("&GPX..."));
+    menuFileExportKMZ_->setText(tr("&KMZ..."));
+    menuFileExportRouteData_->setText(tr("&Route data..."));
+    menuFileImportSessions_->setText(tr("I&mport routes..."));
+    menuFileExit_->setText(tr("E&xit"));
+    menuEdit_->setTitle(tr("&Edit"));
+    menuEditUndo_->setText(tr("&Undo"));
+    menuEditRedo_->setText(tr("&Redo"));
+    menuEditChangeStartTime_->setText(tr("Change &start time..."));
+    menuView_->setTitle(tr("&View"));
+    menuViewFullScreen_->setText(tr("&Full screen"));
+    menuViewRightPanelVisible_->setText(tr("Show &right panel"));
+    menuViewBottomPanelVisible_->setText(tr("Show &bottom panel"));
+    menuTools_->setTitle(tr("&Tools"));
+    menuToolsOpenInGoogleEarth_->setText(tr("Open in Google &Earth..."));
+    menuToolsOpenMultipleFilesInGoogleEarth_->setText(tr("Open &multiple QuickRoute files in Google Earth..."));
+    menuSettings_->setTitle(tr("&Settings"));
+    menuSettingsLanguage_->setText(tr("&Language..."));
+    menuHelp_->setTitle(tr("&Help"));
+    menuHelpHelp_->setText(tr("&Help..."));
+    menuHelpAbout_->setText(tr("&About..."));
+
+    toolStripNew_->setToolTip(tr("New (Ctrl+N)"));
+    toolStripOpen_->setToolTip(tr("Open (Ctrl+O)"));
+    toolStripSave_->setToolTip(tr("Save (Ctrl+S)"));
+    toolStripUndo_->setToolTip(tr("Undo (Ctrl+Z)"));
+    toolStripRedo_->setToolTip(tr("Redo (Ctrl+Y)"));
+    toolStripZoom_->setToolTip(tr("Zoom"));
+    toolStripToolPointer_->setToolTip(tr("Pointer"));
+    toolStripToolAdjustRoute_->setToolTip(tr("Adjust route"));
+    toolStripToolLap_->setToolTip(tr("Add split time"));
+    toolStripToolCut_->setToolTip(tr("Crop route"));
+    toolStripToolZoomIn_->setToolTip(tr("Zoom in"));
+    toolStripToolZoomOut_->setToolTip(tr("Zoom out"));
+    toolStripOpenInGoogleEarth_->setToolTip(tr("Open in Google Earth (Ctrl+E)"));
+    toolStripFullScreen_->setToolTip(tr("Full screen (F11)"));
+    toolStripRightPanelVisible_->setToolTip(tr("Show right panel (Ctrl+Shift+R)"));
+    toolStripBottomPanelVisible_->setToolTip(tr("Show bottom panel (Ctrl+Shift+B)"));
+    toolStripHelp_->setToolTip(tr("Help"));
+    colorCodingAttributes_->setToolTip(tr("Color code the route by..."));
+    colorRangeStartValue_->setToolTip(tr("Starting value of color range"));
+    colorRangeIntervalSlider_->setToolTip(tr("Route line color coding"));
+    colorRangeEndValue_->setToolTip(tr("Ending value of color range"));
+    colorRangeIntervalButton_->setToolTip(tr("Set the color range interval"));
+    toolStripAutoAdjustColorRangeInterval_->setToolTip(tr("Auto adjust the color range interval"));
+    gradientAlphaAdjustment_->setToolTip(tr("Route line transparency"));
+    routeLineWidthLabel_->setToolTip(tr("Route line width"));
+    routeLineWidth_->setToolTip(tr("Route line width"));
+    routeLineMaskVisible_->setToolTip(tr("Show route line edges"));
+    routeLineMaskWidth_->setToolTip(tr("Route line edge width"));
+    routeLineMaskColorButton_->setToolTip(tr("Route line edge color"));
+    secondaryColorCodingAttributeLabel_->setToolTip(tr("Secondary route color coding"));
+    secondaryColorCodingAttributes_->setToolTip(tr("Secondary route color coding"));
+    smoothingIntervalLengthLabel_->setToolTip(tr("Smoothing interval length"));
+    smoothingIntervalLength_->setToolTip(tr("Smoothing interval length"));
+    circleTimeRadiusLabel_->setToolTip(tr("Circle radius for approaching and leaving times"));
+    circleTimeRadius_->setToolTip(tr("Circle radius for approaching and leaving times"));
+    lapsLabel_->setText(tr("Split times"));
+    exportLapHistogramImage_->setToolTip(tr("Export histogram"));
+    lapHistogramBinWidth_->setToolTip(tr("Bar width"));
+    setWindowTitle(Strings::QuickRoute());
+}
+
+// -----------------------------------------------------------------------------------------------
+// Helpers
+
+WaypointAttribute MainWindow::selectedColorCodingAttribute() const {
+    const QVariant v = colorCodingAttributes_->currentData();
+    return v.isValid() ? static_cast<WaypointAttribute>(v.toInt()) : WaypointAttribute::Pace;
+}
+
+void MainWindow::setSelectedColorCodingAttribute(WaypointAttribute v) {
+    const int idx = colorCodingAttributes_->findData(static_cast<int>(v));
+    if (idx >= 0 && idx != colorCodingAttributes_->currentIndex()) colorCodingAttributes_->setCurrentIndex(idx);
+}
+
+std::optional<WaypointAttribute> MainWindow::selectedSecondaryColorCodingAttribute() const {
+    const QVariant v = secondaryColorCodingAttributes_->currentData();
+    if (!v.isValid() || v.toInt() < 0) return std::nullopt;
+    return static_cast<WaypointAttribute>(v.toInt());
+}
+
+void MainWindow::setSelectedSecondaryColorCodingAttribute(std::optional<WaypointAttribute> v) {
+    const int idx = secondaryColorCodingAttributes_->findData(v ? static_cast<int>(*v) : -1);
+    if (idx >= 0 && idx != secondaryColorCodingAttributes_->currentIndex()) secondaryColorCodingAttributes_->setCurrentIndex(idx);
+}
+
+RouteLineSettingsPtr MainWindow::currentRouteLineSettings() const {
+    if (!canvas_->currentSession()) return nullptr;
+    return canvas_->currentSession()->settings()->routeLineSettingsCollection().at(selectedColorCodingAttribute());
+}
+
+numeric::ScaleCreatorBasePtr MainWindow::createScaleCreatorLikeSlider(double min, double max, int maxNoOfMarkers) const {
+    // Activator.CreateInstance(colorRangeIntervalSlider.SliderControl.ScaleCreator.GetType(), min, max, n, false)
+    const auto& sc = colorRangeIntervalSlider_->scaleCreator();
+    if (std::dynamic_pointer_cast<numeric::TimeScaleCreator>(sc)) return std::make_shared<numeric::TimeScaleCreator>(min, max, maxNoOfMarkers, false);
+    if (std::dynamic_pointer_cast<numeric::IntScaleCreator>(sc)) return std::make_shared<numeric::IntScaleCreator>(min, max, maxNoOfMarkers, false);
+    return std::make_shared<numeric::DoubleScaleCreator>(min, max, maxNoOfMarkers, false);
+}
+
+QString MainWindow::fileNameProposalBase() const {
+    const DocumentPtr& doc = canvas_->document();
+    const QString name = (doc && !doc->fileName().isNull()) ? doc->fileName() : untitledDocumentFileNameProposal_;
+    return QFileInfo(name).completeBaseName();
+}
+
+QString MainWindow::initialFolder(int type) const {
+    const auto& m = applicationSettings_->initialFolders();
+    const auto it = m.find(static_cast<ApplicationSettings::FileDialogType>(type));
+    return it == m.end() ? QString() : it->second;
+}
+
+void MainWindow::setInitialFolder(int type, const QString& fileName) {
+    applicationSettings_->initialFolders()[static_cast<ApplicationSettings::FileDialogType>(type)] = QFileInfo(fileName).absolutePath();
+}
+
+QString MainWindow::showFileDialog(bool save, const QString& title, const QString& netFilter, const QString& directory,
+                                   const QString& fileName, int* filterIndex) {
+    const QString qtFilter = io::netFilterToQtFilter(netFilter);
+    const QStringList filters = qtFilter.split(";;");
+    QFileDialog dlg(this, title, directory);
+    dlg.setNameFilters(filters);
+    dlg.setAcceptMode(save ? QFileDialog::AcceptSave : QFileDialog::AcceptOpen);
+    dlg.setFileMode(save ? QFileDialog::AnyFile : QFileDialog::ExistingFile);
+    if (!fileName.isEmpty()) dlg.selectFile(fileName);
+    if (filterIndex && *filterIndex >= 1 && *filterIndex <= filters.size()) dlg.selectNameFilter(filters[*filterIndex - 1]);
+    if (save) {
+        // AddExtension: use the first extension of the selected filter.
+        const auto updateSuffix = [&dlg](const QString& filter) {
+            const QRegularExpressionMatch m = QRegularExpression(R"(\*\.(\w+))").match(filter);
+            dlg.setDefaultSuffix(m.hasMatch() ? m.captured(1) : QString());
+        };
+        updateSuffix(dlg.selectedNameFilter());
+        connect(&dlg, &QFileDialog::filterSelected, &dlg, updateSuffix);
+    }
+    if (dlg.exec() != QDialog::Accepted || dlg.selectedFiles().isEmpty()) return QString();
+    if (filterIndex) *filterIndex = static_cast<int>(filters.indexOf(dlg.selectedNameFilter())) + 1;
+    return dlg.selectedFiles().first();
+}
+
+void MainWindow::showExceptionMessageBox(const std::exception& e, const QString& title) {
+    ExceptionMessageBox box(title, e, this);
+    box.exec();
+}
+
+void MainWindow::showExceptionMessageBox(const QString& message, const std::exception& e, const QString& title) {
+    ExceptionMessageBox box(title, message, QString::fromUtf8(e.what()), this);
+    box.exec();
+}
+
+void MainWindow::beginWork() {
+    workLevel_++;
+    if (workLevel_ == 1) QApplication::setOverrideCursor(Qt::WaitCursor);
+}
+
+void MainWindow::endWork() {
+    workLevel_--;
+    if (workLevel_ == 0) QApplication::restoreOverrideCursor();
+    if (workLevel_ < 0) workLevel_ = 0;
+}
+
+// -----------------------------------------------------------------------------------------------
+// Documents
+
+void MainWindow::newDocument(const QString& routeFileName) {
+    if (documentChanged_ && querySaveDocument() == QMessageBox::Cancel) return;
+    CreateNewForm form(routeFileName, applicationSettings_, this);
+    if (applicationSettings_->recentPersons().empty()) {
+        auto person = std::make_shared<SessionPerson>();
+        person->setName(qEnvironmentVariable("USERNAME", qEnvironmentVariable("USER")));
+        applicationSettings_->addRecentPerson(person);
+    }
+    form.setPersons(applicationSettings_->recentPersons());
+    if (form.exec() != QDialog::Accepted) return;
+    beginWork();
+    try {
+        openingDocumentNow_ = true;
+        applicationSettings_->addRecentPerson(form.person());
+        canvas_->setPreventRedraw(true);
+        DocumentPtr doc = form.document(applicationSettings_->defaultDocumentSettings()->copy());
+        if (!doc) throw Exception(Strings::Error_NewDocument());
+        canvas_->setDocument(doc);
+        canvas_->setCurrentSession((*doc->sessions())[0]);
+        canvas_->currentSession()->sessionInfo()->setPerson(form.person());
+        SessionCollection selected;
+        selected.add(canvas_->currentSession());
+        canvas_->setSelectedSessions(selected);
+        initColorRangeIntervals();
+        untitledDocumentFileNameProposal_ = form.fileNameProposal();
+        documentChanged_ = true;
+        updatingUINowCounter_++;
+        populateSessionList();
+        updatingUINowCounter_--;
+        resetActionStacks();
+        lapSortOrderColumnIndex_ = 0;
+        lapSortOrder_ = SortOrder::Ascending;
+        calculateLapInfo();
+        calculateMomentaneousInfoLabelRectangles();
+        createLapHistogram();
+        drawLapHistogram();
+        createLineGraph();
+        drawLineGraph();
+        canvas_->setPreventRedraw(false);
+        canvas_->init();
+        canvas_->setCurrentMouseTool(Canvas::MouseTool::AdjustRoute);
+        openingDocumentNow_ = false;
+    } catch (const std::exception& e) {
+        canvas_->setPreventRedraw(false);
+        openingDocumentNow_ = false;
+        canvas_->setDocument(nullptr);
+        showExceptionMessageBox(e, Strings::Error_NewDocument());
+        documentChanged_ = false;
+    }
+    updateUI();
+    endWork();
+}
+
+std::vector<double> MainWindow::getAutoAdjustColorRangeIntervalPercentages(WaypointAttribute attribute) {
+    switch (attribute) {
+        case WaypointAttribute::Altitude: return {0.0, 1.0};
+        case WaypointAttribute::HeartRate: return {0.1, 1.0};
+        case WaypointAttribute::DirectionDeviationToNextLap: return {0.0, 0.9};
+        case WaypointAttribute::MapReadingDuration: return {0.0, 1.1};
+        default: return {0.1, 0.9};
+    }
+}
+
+void MainWindow::initColorRangeIntervals() {
+    const RoutePtr& route = canvas_->currentSession()->route();
+    for (WaypointAttribute attribute : kColorCodingAttributes) {
+        if (applicationSettings_->autoAdjustColorRangeInterval()) {
+            std::vector<std::optional<double>> values = route->getOrderedValues(attribute, getAutoAdjustColorRangeIntervalPercentages(attribute), TimeSpan(0, 0, 1));
+            if (values.size() > 1 && values[0] && values[1]) {
+                const double d = *values[1] - *values[0];
+                values[0] = *values[0] - 0.1 * d;
+                values[0] = std::max(0.0, *values[0]);
+                values[1] = *values[1] + 0.1 * d;
+                if (attribute == WaypointAttribute::Pace) values[1] = std::min(1800.0, *values[1]);
+                if (attribute == WaypointAttribute::DirectionDeviationToNextLap) values[0] = 0.0;
+                if (attribute == WaypointAttribute::MapReadingDuration) values[0] = 0.0;
+                updateColorRangeInterval(attribute, *values[0], *values[1], true);
+            }
+        } else {
+            const ColorRangePtr& cr =
+                applicationSettings_->defaultDocumentSettings()->defaultSessionSettings()->routeLineSettingsCollection().at(attribute)->colorRange();
+            updateColorRangeInterval(attribute, cr->startValue(), cr->endValue(), true);
+        }
+    }
+}
+
+void MainWindow::openDocumentShowDialog() {
+    if (documentChanged_ && querySaveDocument() == QMessageBox::Cancel) return;
+    const QString filter = Strings::FileFilter_AllQuickRouteFiles() + "|" + Strings::FileFilter_QuickRouteFiles() + "|" +
+                           Strings::FileFilter_QuickRoute10Files() + "|" + Strings::FileFilter_JpegFilesExportedFromQuickRoute() + "|" +
+                           Strings::FileFilter_AllFiles();
+    int filterIndex = 1;
+    const QString fileName = showFileDialog(false, Strings::OpenQuickRouteFileTitle(), filter,
+                                            initialFolder(static_cast<int>(ApplicationSettings::FileDialogType::OpenDocument)), QString(), &filterIndex);
+    if (fileName.isEmpty()) return;
+    QuickRouteFileFormat format;
+    switch (filterIndex) {
+        case 2: format = QuickRouteFileFormat::Qrt; break;
+        case 3: format = QuickRouteFileFormat::Xml; break;
+        case 4: format = QuickRouteFileFormat::Jpeg; break;
+        default: format = Document::getFileFormat(fileName); break;
+    }
+    openDocumentWithFileName(fileName, format, false);
+    setInitialFolder(static_cast<int>(ApplicationSettings::FileDialogType::OpenDocument), fileName);
+}
+
+bool MainWindow::openDocumentWithFileName(const QString& fileName, bool querySave) {
+    return openDocumentWithFileName(fileName, QuickRouteFileFormat::Unknown, querySave);
+}
+
+bool MainWindow::openDocumentWithFileName(const QString& fileNameIn, QuickRouteFileFormat fileFormat, bool querySave) {
+    bool result = false;
+    if (documentChanged_ && querySave && querySaveDocument() == QMessageBox::Cancel) return result;
+    QString fileName = fileNameIn;
+    try {
+        beginWork();
+        openingDocumentNow_ = true;
+        canvas_->setPreventRedraw(true);
+        DocumentPtr document;
+        switch (fileFormat) {
+            case QuickRouteFileFormat::Qrt: document = Document::openFromQrt(fileName); break;
+            case QuickRouteFileFormat::Xml: document = Document::openFromXml(fileName, applicationSettings_->defaultDocumentSettings()->copy()); break;
+            case QuickRouteFileFormat::Jpeg: document = Document::openFromJpeg(fileName, applicationSettings_->defaultDocumentSettings()->copy()); break;
+            case QuickRouteFileFormat::Unknown: document = Document::open(fileName, applicationSettings_->defaultDocumentSettings()->copy()); break;
+        }
+        if (!document) {
+            openingDocumentNow_ = false;
+            canvas_->setPreventRedraw(false);
+            endWork();
+            QMessageBox::critical(this, Strings::Error_OpenDocument(), fr::format(Strings::UnrecognizedFileFormat(), fileName));
+            return result;
+        }
+        canvas_->setDocument(document);
+        canvas_->setCurrentSession((*document->sessions())[0]);
+        SessionCollection selected;
+        selected.add(canvas_->currentSession());
+        canvas_->setSelectedSessions(selected);
+        updatingUINowCounter_++;
+        populateSessionList();
+        updatingUINowCounter_--;
+        resetActionStacks();
+        lapSortOrderColumnIndex_ = 0;
+        lapSortOrder_ = SortOrder::Ascending;
+        calculateLapInfo();
+        calculateMomentaneousInfoLabelRectangles();
+        createLapHistogram();
+        drawLapHistogram();
+        createLineGraph();
+        drawLineGraph();
+        canvas_->setPreventRedraw(false);
+        canvas_->init();
+        canvas_->setCurrentMouseTool(Canvas::MouseTool::Pointer);
+        if (document->fileFormat() == QuickRouteFileFormat::Qrt || document->fileFormat() == QuickRouteFileFormat::Jpeg) {
+            applicationSettings_->addRecentDocumentFileName(fileName, 10);
+            updateRecentDocumentsListInMenu();
+        }
+        if (document->fileFormat() != QuickRouteFileFormat::Qrt) untitledDocumentFileNameProposal_ = document->fileName() + ".qrt";
+        result = true;
+    } catch (const std::exception& e) {
+        canvas_->setPreventRedraw(false);
+        canvas_->setDocument(nullptr);
+        showExceptionMessageBox(e, Strings::Error_OpenDocument());
+    }
+    documentChanged_ = false;
+    updateUI();
+    openingDocumentNow_ = false;
+    endWork();
+    return result;
+}
+
+void MainWindow::populateSessionList() {
+    sessions_->clear();
+    for (const auto& session : *canvas_->document()->sessions()) {
+        QString text = (session->sessionInfo() && session->sessionInfo()->person()) ? session->sessionInfo()->person()->name() : QString();
+        if (text.isEmpty()) text = QString::number(sessions_->count() + 1);
+        auto* item = new QListWidgetItem(text, sessions_);
+        item->setFlags(item->flags() | Qt::ItemIsUserCheckable);
+        item->setCheckState(canvas_->selectedSessions().contains(session) ? Qt::Checked : Qt::Unchecked);
+    }
+    if (sessions_->count() > 0) sessions_->setCurrentRow(0);
+}
+
+void MainWindow::saveDocument() {
+    if (!canvas_->document()) return;
+    if (canvas_->document()->fileName().isNull() || canvas_->document()->fileFormat() != QuickRouteFileFormat::Qrt)
+        saveDocumentShowDialog();
+    else
+        saveDocumentWithFileName(canvas_->document()->fileName());
+}
+
+void MainWindow::saveDocumentShowDialog() {
+    const DocumentPtr& doc = canvas_->document();
+    if (!doc) return;
+    const QString proposal = (!doc->fileName().isNull() && doc->fileFormat() == QuickRouteFileFormat::Qrt) ? QFileInfo(doc->fileName()).fileName()
+                                                                                                          : untitledDocumentFileNameProposal_;
+    QString dir = !doc->fileName().isNull() ? QFileInfo(doc->fileName()).absolutePath()
+                                            : initialFolder(static_cast<int>(ApplicationSettings::FileDialogType::SaveDocument));
+    int filterIndex = 1;
+    const QString fileName = showFileDialog(true, Strings::SaveAsTitle(), Strings::FileFilter_QuickRouteFiles(), dir,
+                                            dir.isEmpty() ? proposal : QDir(dir).filePath(QFileInfo(proposal).fileName()), &filterIndex);
+    if (fileName.isEmpty()) return;
+    saveDocumentWithFileName(fileName);
+    setInitialFolder(static_cast<int>(ApplicationSettings::FileDialogType::SaveDocument), fileName);
+    updateUI();
+}
+
+void MainWindow::saveDocumentWithFileName(const QString& fileName) {
+    beginWork();
+    try {
+        canvas_->document()->save(fileName);
+        documentChanged_ = false;
+        applicationSettings_->addRecentDocumentFileName(fileName, 10);
+        updateRecentDocumentsListInMenu();
+        updateUI();
+    } catch (const std::exception& e) {
+        showExceptionMessageBox(e, Strings::Error_SaveDocument());
+    }
+    endWork();
+}
+
+int MainWindow::querySaveDocument() {
+    const DocumentPtr& doc = canvas_->document();
+    const QString name = (!doc || doc->fileName().isNull()) ? Strings::Untitled() : QFileInfo(doc->fileName()).fileName();
+    const int result = QMessageBox::warning(this, Strings::QuickRoute(), fr::format(Strings::PromptSaveChanges(), name),
+                                            QMessageBox::Yes | QMessageBox::No | QMessageBox::Cancel);
+    if (result == QMessageBox::Yes) saveDocument();
+    return result;
+}
+
+// -----------------------------------------------------------------------------------------------
+// Export
+
+void MainWindow::exportImage() {
+    if (!canvas_->document()) return;
+    int filterIndex = 1;
+    const QString filter = Strings::FileFilter_JpegFiles() + "|" + Strings::FileFilter_PngFiles() + "|" + Strings::FileFilter_TiffFiles();
+    const QString dir = initialFolder(static_cast<int>(ApplicationSettings::FileDialogType::ExportFile));
+    const QString fileName = showFileDialog(true, Strings::ExportImageTitle(), filter, dir,
+                                            dir.isEmpty() ? fileNameProposalBase() : QDir(dir).filePath(fileNameProposalBase()), &filterIndex);
+    if (fileName.isEmpty()) return;
+    try {
+        const DocumentPtr doc = canvas_->document();
+        const SizeCalculatorDelegate sizeCalculator = [doc](double percentualSize) { return doc->calculateImageForExportSize(percentualSize); };
+        IImageEncodingInfoPtr encodingInfo;
+        double percentualImageSize = 1.0;
+        bool accepted = false;
+        bool isJpeg = false;
+        double quality = 0.8;
+        if (filterIndex == 1) {
+            ExportImageSizeAndQualitySelector dlg(this);
+            dlg.setSizeCalculator(sizeCalculator);
+            dlg.setPercentualImageSize(1.0);
+            dlg.setImageQuality(0.8);
+            accepted = dlg.exec() == QDialog::Accepted;
+            percentualImageSize = dlg.percentualImageSize();
+            quality = dlg.imageQuality();
+            encodingInfo = std::make_shared<JpegEncodingInfo>(quality);
+            isJpeg = true;
+        } else {
+            ExportImageSizeSelector dlg(this);
+            dlg.setSizeCalculator(sizeCalculator);
+            dlg.setPercentualImageSize(1.0);
+            accepted = dlg.exec() == QDialog::Accepted;
+            percentualImageSize = dlg.percentualImageSize();
+            if (filterIndex == 2)
+                encodingInfo = std::make_shared<PngEncodingInfo>();
+            else
+                encodingInfo = std::make_shared<TiffEncodingInfo>();
+        }
+        if (!accepted) return;
+        beginWork();
+#ifdef FR_HAVE_IMAGE_EXPORTER
+        {
+            QFile file(fileName);
+            if (!file.open(QIODevice::WriteOnly)) throw Exception(file.errorString());
+            auto props = std::make_shared<exporters::ImageExporterProperties>();
+            props->setEncodingInfo(encodingInfo);
+            props->setRouteDrawingMode(Document::RouteDrawingMode::Extended);
+            props->setColorCodingAttribute(selectedColorCodingAttribute());
+            props->setSecondaryColorCodingAttribute(selectedSecondaryColorCodingAttribute());
+            props->setPercentualSize(percentualImageSize);
+            props->setColorRangeProperties(getCurrentColorRangeProperties());
+            auto selected = std::make_shared<SessionCollection>(canvas_->selectedSessions());
+            exporters::ImageExporter exporter(doc, selected, &file);
+            exporter.setProperties(props);
+            exporter.export_();
+            file.close();
+        }
+#else
+        throw Exception("Image export is not available in this build.");
+#endif
+        applicationSettings_->setExportImagePercentualImageSize(percentualImageSize);
+        if (isJpeg) applicationSettings_->setExportImageQuality(quality);
+        setInitialFolder(static_cast<int>(ApplicationSettings::FileDialogType::ExportImage), fileName);
+        endWork();
+    } catch (const std::exception& e) {
+        if (workLevel_ > 0) endWork();
+        showExceptionMessageBox(e, Strings::Error_ExportImage());
+    }
+}
+
+void MainWindow::exportGpx() {
+    if (!canvas_->document()) return;
+    int filterIndex = 1;
+    const QString dir = initialFolder(static_cast<int>(ApplicationSettings::FileDialogType::ExportFile));
+    const QString fileName = showFileDialog(true, Strings::ExportGPXTitle(), Strings::FileFilter_GpxFiles(), dir,
+                                            dir.isEmpty() ? fileNameProposalBase() : QDir(dir).filePath(fileNameProposalBase()), &filterIndex);
+    if (fileName.isEmpty()) return;
+    try {
+        beginWork();
+#ifdef FR_HAVE_GPX_EXPORTER
+        QFile file(fileName);
+        if (!file.open(QIODevice::WriteOnly)) throw Exception(file.errorString());
+        exporters::GpxExporter exporter(canvas_->currentSession(), &file);
+        exporter.export_();
+        file.close();
+#else
+        throw Exception("GPX export is not available in this build.");
+#endif
+        // (sic) the original stores the folder under ExportImage
+        setInitialFolder(static_cast<int>(ApplicationSettings::FileDialogType::ExportImage), fileName);
+        endWork();
+    } catch (const std::exception& e) {
+        endWork();
+        showExceptionMessageBox(e, Strings::Error_ExportRoute());
+    }
+}
+
+namespace {
+std::shared_ptr<exporters::KmlProperties> kmlPropertiesFromSettings(const ApplicationSettings& s) {
+    auto p = exporters::KmlProperties::fromJson(s.exportKmlPropertiesJson());
+    return p ? p : std::make_shared<exporters::KmlProperties>();
+}
+}  // namespace
+
+void MainWindow::exportKmz() {
+    if (!canvas_->document()) return;
+    KmlPropertySelectorDialog dlg(kmlPropertiesFromSettings(*applicationSettings_), this);
+    if (dlg.exec() != QDialog::Accepted) return;
+    int filterIndex = 1;
+    const QString dir = initialFolder(static_cast<int>(ApplicationSettings::FileDialogType::ExportFile));
+    const QString fileName = showFileDialog(true, Strings::ExportKMZTitle(), Strings::FileFilter_KmzFiles(), dir,
+                                            dir.isEmpty() ? fileNameProposalBase() : QDir(dir).filePath(fileNameProposalBase()), &filterIndex);
+    if (fileName.isEmpty()) return;
+    try {
+        beginWork();
+        applicationSettings_->setExportKmlPropertiesJson(dlg.properties()->toJson());
+#ifdef FR_HAVE_KML_EXPORTER
+        QFile file(fileName);
+        if (!file.open(QIODevice::WriteOnly)) throw Exception(file.errorString());
+        auto props = std::make_shared<exporters::ImageExporterProperties>();
+        props->setColorCodingAttribute(selectedColorCodingAttribute());
+        props->setSecondaryColorCodingAttribute(selectedSecondaryColorCodingAttribute());
+        props->setColorRangeProperties(getCurrentColorRangeProperties());
+        auto imageExporter = std::make_shared<exporters::ImageExporter>(canvas_->document());
+        imageExporter->setProperties(props);
+        exporters::KmlExporter kmlExporter(canvas_->document(), imageExporter, &file);
+        kmlExporter.setKmlProperties(dlg.properties());
+        kmlExporter.exportKmz(QDir::temp().filePath("FastRoute_kmz_" + QString::number(QDateTime::currentMSecsSinceEpoch())) + "/");
+        file.close();
+#else
+        throw Exception("KMZ export is not available in this build.");
+#endif
+        setInitialFolder(static_cast<int>(ApplicationSettings::FileDialogType::ExportFile), fileName);
+        endWork();
+    } catch (const std::exception& e) {
+        endWork();
+        showExceptionMessageBox(e, Strings::Error_ExportRoute());
+    }
+}
+
+void MainWindow::exportRouteData() {
+    if (!canvas_->document()) return;
+    auto settings = exporters::ExportRouteDataSettings::fromJson(applicationSettings_->exportRouteDataSettingsJson());
+    if (!settings) settings = std::make_shared<exporters::ExportRouteDataSettings>();
+    ExportRouteDataDialog dlg(settings, this);
+    if (dlg.exec() != QDialog::Accepted) return;
+    int filterIndex = 1;
+    const QString dir = initialFolder(static_cast<int>(ApplicationSettings::FileDialogType::ExportFile));
+    const QString fileName = showFileDialog(true, Strings::ExportRouteDataTitle(), Strings::FileFilter_RouteDataFiles(), dir,
+                                            dir.isEmpty() ? fileNameProposalBase() : QDir(dir).filePath(fileNameProposalBase()), &filterIndex);
+    if (!fileName.isEmpty()) {
+        try {
+            beginWork();
+#ifdef FR_HAVE_ROUTEDATA_EXPORTER
+            QFile file(fileName);
+            if (!file.open(QIODevice::WriteOnly)) throw Exception(file.errorString());
+            exporters::RouteDataExporter exporter(canvas_->currentSession(), &file);
+            exporter.setSettings(dlg.settings());
+            exporter.export_();
+            file.close();
+#else
+            throw Exception("Route data export is not available in this build.");
+#endif
+            setInitialFolder(static_cast<int>(ApplicationSettings::FileDialogType::ExportFile), fileName);
+            endWork();
+        } catch (const std::exception& e) {
+            endWork();
+            showExceptionMessageBox(e, Strings::Error_ExportRoute());
+        }
+    }
+    applicationSettings_->setExportRouteDataSettingsJson(dlg.settings()->toJson());
+}
+
+std::shared_ptr<exporters::ColorRangeProperties> MainWindow::getCurrentColorRangeProperties() const {
+    const ColorRangePtr& cr = colorRangeIntervalSlider_->colorRange();
+    const WaypointAttribute attribute = selectedColorCodingAttribute();
+    auto p = std::make_shared<exporters::ColorRangeProperties>();
+    p->setNumericConverter(getNumericConverterFromWaypointAttribute(attribute));
+    p->setScaleCreator(createScaleCreatorLikeSlider(cr ? cr->startValue() : 0.0, cr ? cr->endValue() : 1.0, 10));
+    p->setScaleCaption(WaypointAttributeString(attribute).name());
+    p->setScaleUnit(WaypointAttributeString(attribute).unit());
+    return p;
+}
+
+void MainWindow::openKmzInGoogleEarth(const QByteArray& kmz) {
+    // GoogleEarthUtil.OpenInGoogleEarth: FastRoute writes a temp .kmz and opens it with the default handler.
+    const QString dir = QDir::temp().filePath("FastRoute");
+    QDir().mkpath(dir);
+    const QString fileName = QDir(dir).filePath("QuickRoute_" + QString::number(QDateTime::currentMSecsSinceEpoch()) + ".kmz");
+    QFile f(fileName);
+    if (!f.open(QIODevice::WriteOnly)) throw Exception(f.errorString());
+    f.write(kmz);
+    f.close();
+    if (!QDesktopServices::openUrl(QUrl::fromLocalFile(fileName))) throw Exception(Strings::Error_GoogleEarthNotInstalledMessage());
+}
+
+void MainWindow::openInGoogleEarth(const QString& documentFileName, std::optional<WaypointAttribute> colorCodingAttribute,
+                                   std::optional<WaypointAttribute> secondaryColorCodingAttribute,
+                                   const std::shared_ptr<exporters::ColorRangeProperties>& colorRangeProperties) {
+    try {
+        DocumentPtr document = Document::open(documentFileName);
+        if (!document) throw Exception(Strings::Error_InvalidQuickRouteFile());
+        openInGoogleEarth(document, colorCodingAttribute, secondaryColorCodingAttribute, colorRangeProperties);
+    } catch (const std::exception&) {
+        QMessageBox::critical(this, Strings::OpenInGoogleEarth(), Strings::Error_InvalidQuickRouteFile());
+    }
+}
+
+void MainWindow::openInGoogleEarth(const DocumentPtr& document, std::optional<WaypointAttribute> colorCodingAttribute,
+                                   std::optional<WaypointAttribute> secondaryColorCodingAttribute,
+                                   std::shared_ptr<exporters::ColorRangeProperties> colorRangeProperties) {
+    if (!document) throw Exception("document");
+    if (!colorCodingAttribute) colorCodingAttribute = selectedColorCodingAttribute();
+    if (!colorRangeProperties) colorRangeProperties = getCurrentColorRangeProperties();
+    KmlPropertySelectorDialog dlg(kmlPropertiesFromSettings(*applicationSettings_), this);
+    dlg.setDialogTitle(Strings::OpenInGoogleEarth());
+    if (dlg.exec() != QDialog::Accepted) return;
+    beginWork();
+    try {
+        applicationSettings_->setExportKmlPropertiesJson(dlg.properties()->toJson());
+#ifdef FR_HAVE_KML_EXPORTER
+        QBuffer buffer;
+        buffer.open(QIODevice::WriteOnly);
+        auto props = std::make_shared<exporters::ImageExporterProperties>();
+        props->setColorCodingAttribute(*colorCodingAttribute);
+        props->setSecondaryColorCodingAttribute(secondaryColorCodingAttribute);
+        props->setColorRangeProperties(colorRangeProperties);
+        auto imageExporter = std::make_shared<exporters::ImageExporter>(document);
+        imageExporter->setProperties(props);
+        exporters::KmlExporter kmlExporter(document, imageExporter, &buffer);
+        kmlExporter.setKmlProperties(dlg.properties());
+        kmlExporter.exportKmz(QDir::temp().filePath("FastRoute_kmz_" + QString::number(QDateTime::currentMSecsSinceEpoch())) + "/");
+        buffer.close();
+        openKmzInGoogleEarth(buffer.data());
+#else
+        throw Exception("KMZ export is not available in this build.");
+#endif
+        endWork();
+    } catch (const std::exception& e) {
+        endWork();
+        showExceptionMessageBox(Strings::Error_GoogleEarthNotInstalledMessage(), e, Strings::Error_GoogleEarthNotInstalledTitle());
+    }
+}
+
+void MainWindow::openMultipleFilesInGoogleEarth() {
+    std::vector<QString> initial;
+    if (canvas_->document() && !canvas_->document()->fileName().isNull()) initial.push_back(canvas_->document()->fileName());
+    auto props = exporters::KmlMultipleFileExporterProperties::fromJson(applicationSettings_->exportKmlMultipleFilePropertiesJson());
+    if (!props) props = std::make_shared<exporters::KmlMultipleFileExporterProperties>();
+    OpenMultipleFilesInGoogleEarthDialog dlg(initial, props, this);
+    if (dlg.exec() != QDialog::Accepted) return;
+    beginWork();
+    applicationSettings_->setExportKmlMultipleFilePropertiesJson(dlg.multipleFileProperties()->toJson());
+    // DownloadFilesToTempDirectory
+    struct DownloadedFile {
+        QString localFileName, url;
+        bool isDownloaded() const { return !url.isEmpty(); }
+        QString fileName() const { return isDownloaded() ? url : localFileName; }
+    };
+    std::vector<DownloadedFile> files;
+    for (const QString& name : dlg.fileNames()) {
+        if (name.startsWith("http")) {
+            try {
+                const QByteArray data = detail::downloadUrl(name);
+                const QString local = QDir::temp().filePath("FastRoute_" + QString::number(QDateTime::currentMSecsSinceEpoch()) + "_" +
+                                                            QString::number(files.size()) + "." + QFileInfo(QUrl(name).path()).suffix());
+                QFile f(local);
+                if (f.open(QIODevice::WriteOnly)) {
+                    f.write(data);
+                    f.close();
+                    files.push_back({local, name});
+                }
+            } catch (const std::exception& e) {
+                showExceptionMessageBox(e, Strings::QuickRoute());
+            }
+        } else {
+            files.push_back({name, QString()});
+        }
+    }
+#ifdef FR_HAVE_KML_MULTIPLE_FILES_EXPORTER
+    try {
+        QStringList localNames;
+        for (const auto& f : files) localNames << f.localFileName;
+        exporters::KmlMultipleFilesExporter exporter(localNames, dlg.multipleFileProperties());
+        if (!exporter.document()) {
+            QMessageBox::critical(this, Strings::OpenMultipleFilesInGoogleEarth(), Strings::MultipleFileExporterNoValidFiles());
+        } else {
+            QBuffer buffer;
+            buffer.open(QIODevice::WriteOnly);
+            exporter.exportKmz(&buffer);
+            int result = QMessageBox::Ok;
+            if (!exporter.invalidFileNames().empty()) {
+                QStringList invalid;
+                for (const auto& n : exporter.invalidFileNames())
+                    for (const auto& f : files)
+                        if (f.localFileName == n) invalid << f.fileName();
+                result = QMessageBox::warning(this, Strings::OpenMultipleFilesInGoogleEarth(),
+                                              fr::format(Strings::MultipleFileExporterSomeInvalidFiles(), invalid.join("\n")),
+                                              QMessageBox::Ok | QMessageBox::Cancel);
+            }
+            if (result == QMessageBox::Ok) openKmzInGoogleEarth(buffer.data());
+        }
+    } catch (const std::exception& e) {
+        showExceptionMessageBox(Strings::Error_GoogleEarthNotInstalledMessage(), e, Strings::Error_GoogleEarthNotInstalledTitle());
+    }
+#else
+    QMessageBox::critical(this, Strings::OpenMultipleFilesInGoogleEarth(), "Not available in this build.");
+#endif
+    for (const auto& f : files)
+        if (f.isDownloaded()) QFile::remove(f.localFileName);
+    endWork();
+}
+
+// -----------------------------------------------------------------------------------------------
+// Undo / redo / actions
+
+void MainWindow::undo() {
+    if (!undoStack_.empty()) {
+        auto action = undoStack_.back();
+        undoStack_.pop_back();
+        redoStack_.push_back(action);
+        action->undo();
+        updateAfterUndoRedo(action);
+    }
+}
+
+void MainWindow::redo() {
+    if (!redoStack_.empty()) {
+        auto action = redoStack_.back();
+        redoStack_.pop_back();
+        undoStack_.push_back(action);
+        action->execute();
+        updateAfterUndoRedo(action);
+    }
+}
+
+void MainWindow::changeStartTime() {
+    if (!canvas_->currentSession()) return;
+    TimeDialog dlg(this);
+    dlg.setInitialTime(canvas_->currentSession()->route()->firstWaypoint()->time());
+    if (dlg.exec() == QDialog::Accepted) {
+        const TimeSpan offset = dlg.time() - canvas_->currentSession()->route()->firstWaypoint()->time();
+        auto action = std::make_shared<actions::AddTimeOffsetToSessionAction>(canvas_->currentSession(), offset);
+        action->execute();
+        handleAction(action);
+    }
+}
+
+void MainWindow::addActionToUndoStack(const actions::IActionPtr& action) {
+    undoStack_.push_back(action);
+    redoStack_.clear();
+}
+
+void MainWindow::resetActionStacks() {
+    undoStack_.clear();
+    redoStack_.clear();
+}
+
+void MainWindow::updateAfterUndoRedo(const actions::IActionPtr& action) {
+    updatingUINowCounter_++;
+    updateAfterAction(action);
+    canvas_->drawMap(Canvas::Route | Canvas::Markers);
+    updatingUINowCounter_--;
+    updateUI();
+}
+
+void MainWindow::updateAfterAction(const actions::IActionPtr& action) {
+    auto* a = action.get();
+    const bool lapsChanged = dynamic_cast<actions::AddLapAction*>(a) || dynamic_cast<actions::EditLapAction*>(a) ||
+                             dynamic_cast<actions::DeleteLapAction*>(a) || dynamic_cast<actions::CutRouteAction*>(a) ||
+                             dynamic_cast<actions::TrimRouteAndAddLapsAction*>(a) || dynamic_cast<actions::AddTimeOffsetToSessionAction*>(a);
+    const bool routeChanged = dynamic_cast<actions::CutRouteAction*>(a) || dynamic_cast<actions::TrimRouteAndAddLapsAction*>(a) ||
+                              dynamic_cast<actions::AddTimeOffsetToSessionAction*>(a);
+    if (lapsChanged) {
+        canvas_->currentSession()->initialize(routeChanged);
+        updatingUINowCounter_++;
+        calculateLapInfo();
+        updatingUINowCounter_--;
+        alphaAdjustSelectedLap();
+        createLapHistogram();
+        drawLapHistogram();
+        createLineGraph();
+        drawLineGraph();
+    }
+}
+
+void MainWindow::handleAction(const actions::IActionPtr& action) {
+    addActionToUndoStack(action);
+    documentChanged_ = true;
+    updateAfterAction(action);
+    updateUI();
+}
+
+// -----------------------------------------------------------------------------------------------
+// UpdateUI
+
+QIcon MainWindow::createRouteLineMaskColorImage(const QColor& maskColor) const {
+    QImage image(16, 16, QImage::Format_ARGB32_Premultiplied);
+    image.fill(Qt::transparent);
+    QPainter g(&image);
+    const QRect rect(0, 0, image.width(), image.height());
+    Gradient::fillCheckerboardRectangle(g, rect, 8);
+    g.fillRect(rect, maskColor);
+    g.setPen(Qt::gray);
+    g.drawRect(0, 0, image.width() - 1, image.height() - 1);
+    g.end();
+    return QIcon(QPixmap::fromImage(image));
+}
+
+void MainWindow::updateUI() {
+    if (updatingUINow()) return;
+    updatingUINowCounter_++;
+    const DocumentPtr& doc = canvas_->document();
+    const bool hasDoc = doc != nullptr;
+    if (hasDoc)
+        setWindowTitle((doc->fileName().isNull() ? Strings::Untitled() : QFileInfo(doc->fileName()).fileName()) + " - " + Strings::QuickRoute());
+    else
+        setWindowTitle(Strings::QuickRoute());
+    menuFileSave_->setEnabled(hasDoc);
+    menuFileSaveAs_->setEnabled(hasDoc);
+    menuFileImportSessions_->setEnabled(hasDoc);
+    menuFileExport_->setEnabled(hasDoc);
+    menuEdit_->menuAction()->setVisible(hasDoc);
+    menuEditUndo_->setEnabled(!undoStack_.empty());
+    menuEditRedo_->setEnabled(!redoStack_.empty());
+    menuEditChangeStartTime_->setEnabled(hasDoc);
+    menuToolsOpenInGoogleEarth_->setEnabled(hasDoc);
+    menuViewRightPanelVisible_->setEnabled(hasDoc);
+    menuViewBottomPanelVisible_->setEnabled(hasDoc);
+    toolStripSave_->setEnabled(hasDoc);
+    toolStripUndo_->setEnabled(!undoStack_.empty());
+    toolStripRedo_->setEnabled(!redoStack_.empty());
+    toolStripZoom_->setEnabled(hasDoc);
+    toolStripZoom_->setCurrentText(QString("%1 %").arg(std::lround(canvas_->zoom() * 100.0)));
+    for (QAction* a : {toolStripToolPointer_, toolStripToolAdjustRoute_, toolStripToolZoomIn_, toolStripToolZoomOut_, toolStripToolCut_,
+                       toolStripToolLap_})
+        a->setVisible(hasDoc);
+    const auto tool = canvas_->currentMouseTool();
+    toolStripToolPointer_->setChecked(tool == Canvas::MouseTool::Pointer);
+    toolStripToolAdjustRoute_->setChecked(tool == Canvas::MouseTool::AdjustRoute);
+    toolStripToolZoomIn_->setChecked(tool == Canvas::MouseTool::ZoomIn);
+    toolStripToolZoomOut_->setChecked(tool == Canvas::MouseTool::ZoomOut);
+    toolStripToolCut_->setChecked(tool == Canvas::MouseTool::Cut);
+    toolStripToolLap_->setChecked(tool == Canvas::MouseTool::Lap);
+    tstSeparator4_->setVisible(hasDoc);
+    toolStripOpenInGoogleEarth_->setVisible(hasDoc);
+    tstToolsSeparator_->setVisible(hasDoc);
+    toolStripFullScreen_->setChecked(fullScreen_);
+    menuViewFullScreen_->setChecked(fullScreen_);
+    toolStripRightPanelVisible_->setVisible(hasDoc);
+    toolStripBottomPanelVisible_->setVisible(hasDoc);
+    toolStripRightPanelVisible_->setChecked(applicationSettings_->rightPanelVisible());
+    toolStripBottomPanelVisible_->setChecked(applicationSettings_->bottomPanelVisible());
+    menuViewRightPanelVisible_->setChecked(applicationSettings_->rightPanelVisible());
+    menuViewBottomPanelVisible_->setChecked(applicationSettings_->bottomPanelVisible());
+    toolStripAutoAdjustColorRangeInterval_->setChecked(applicationSettings_->autoAdjustColorRangeInterval());
+    routeAppearanceToolstrip_->setVisible(hasDoc);
+    if (hasDoc && canvas_->currentSession()) {
+        const WaypointAttribute attribute = selectedColorCodingAttribute();
+        const RouteLineSettingsPtr rls = canvas_->currentSession()->settings()->routeLineSettingsCollection().at(attribute);
+        ColorRangeIntervalSlider* slider = colorRangeIntervalSlider_;
+        const auto& crs = doc->settings()->colorRangeIntervalSliderSettings().at(attribute);
+        slider->setPreventRedraw(true);
+        switch (attribute) {
+            case WaypointAttribute::Pace:
+                slider->setScaleCreator(std::make_shared<numeric::TimeScaleCreator>(crs->minValue(), crs->maxValue(), 20, false));
+                slider->setNumericConverter(std::make_shared<numeric::TimeConverter>(numeric::TimeConverter::TimeConverterType::ElapsedTime));
+                break;
+            case WaypointAttribute::Speed:
+                slider->setScaleCreator(std::make_shared<numeric::DoubleScaleCreator>(crs->minValue(), crs->maxValue(), 20, false));
+                slider->setNumericConverter(std::make_shared<numeric::NumericConverter>());
+                break;
+            case WaypointAttribute::HeartRate:
+            case WaypointAttribute::Altitude:
+                slider->setScaleCreator(std::make_shared<numeric::DoubleScaleCreator>(crs->minValue(), crs->maxValue(), 20, false));
+                slider->setNumericConverter(std::make_shared<numeric::IntConverter>());
+                break;
+            case WaypointAttribute::DirectionDeviationToNextLap: {
+                slider->setScaleCreator(std::make_shared<numeric::DoubleScaleCreator>(crs->minValue(), crs->maxValue(), 20, false));
+                auto c = std::make_shared<numeric::NumericConverter>();
+                c->setNoOfDecimals(0);
+                slider->setNumericConverter(c);
+                break;
+            }
+            case WaypointAttribute::MapReadingDuration:
+                slider->setScaleCreator(std::make_shared<numeric::TimeScaleCreator>(crs->minValue(), crs->maxValue(), 5, false));
+                slider->setNumericConverter(std::make_shared<numeric::TimeConverter>(numeric::TimeConverter::TimeConverterType::ElapsedTime));
+                break;
+            default:
+                break;
+        }
+        slider->setColorRange(rls->colorRange());
+        slider->setMinValue(crs->minValue());
+        slider->setMaxValue(crs->maxValue());
+        slider->setAlphaAdjustment(rls->alphaAdjustment());
+        slider->setPreventRedraw(false);
+        setSelectedColorCodingAttribute(canvas_->colorCodingAttribute());
+        setSelectedSecondaryColorCodingAttribute(canvas_->secondaryColorCodingAttribute());
+        colorRangeStartValue_->setText(formatColorRangeValue(rls->colorRange()->startValue()));
+        colorRangeEndValue_->setText(formatColorRangeValue(rls->colorRange()->endValue()));
+        routeLineMaskWidth_->setValue(rls->maskWidth());
+        routeLineWidth_->setValue(tool == Canvas::MouseTool::AdjustRoute ? rls->monochromeWidth() : rls->width());
+        routeLineMaskVisible_->setChecked(rls->maskVisible());
+        routeLineMaskColorButton_->setIcon(createRouteLineMaskColorImage(tool == Canvas::MouseTool::AdjustRoute ? rls->monochromeColor() : rls->maskColor()));
+        gradientAlphaAdjustment_->setValue(static_cast<int>(rls->alphaAdjustment() * 10.0));
+        canvas_->setRouteLineSettings(rls);
+        slider->update();
+        const numeric::TimeConverter timeConverter(numeric::TimeConverter::TimeConverterType::ElapsedTime);
+        smoothingIntervalLength_->setText(timeConverter.toString(doc->settings()->defaultSessionSettings()->smoothingIntervals().at(attribute).length()));
+        smoothingIntervalLength_->setToolTip(fr::format(Strings::SmoothingIntervalForX(), colorCodingAttributes_->currentText().toLower()));
+        circleTimeRadius_->setText(QString::number(doc->settings()->defaultSessionSettings()->circleTimeRadius()));
+        if (slider->numericConverter())
+            lapHistogramBinWidth_->setText(slider->numericConverter()->toString(doc->settings()->lapHistogramSettings().at(attribute)->binWidth()));
+    }
+    canvas_->setVisible(hasDoc);
+    const bool right = hasDoc && applicationSettings_->rightPanelVisible();
+    rightPanel_->setVisible(right);
+    sessionPanel_->setVisible(hasDoc && doc->sessions()->count() > 1);
+    dynamicHelpLabel_->setVisible(hasDoc);
+    updateDynamicHelp();
+    bottomPanel_->setVisible(hasDoc && applicationSettings_->bottomPanelVisible());
+    switch (tool) {
+        case Canvas::MouseTool::Lap: lineGraph_->setCursor(Canvas::getCursor(Canvas::MouseTool::Lap)); break;
+        case Canvas::MouseTool::Cut: lineGraph_->setCursor(Canvas::getCursor(Canvas::MouseTool::Cut)); break;
+        default: lineGraph_->setCursor(Qt::ArrowCursor); break;
+    }
+    momentaneousInfoPanel_->setVisible(hasDoc);
+    updatingUINowCounter_--;
+}
+
+void MainWindow::updateDynamicHelp() {
+    switch (canvas_->currentMouseTool()) {
+        case Canvas::MouseTool::AdjustRoute: dynamicHelpLabel_->setText(Strings::DynamicHelp_MouseTool_AdjustRoute()); break;
+        case Canvas::MouseTool::Cut: dynamicHelpLabel_->setText(Strings::DynamicHelp_MouseTool_Cut()); break;
+        case Canvas::MouseTool::ZoomIn: dynamicHelpLabel_->setText(Strings::DynamicHelp_MouseTool_ZoomIn()); break;
+        case Canvas::MouseTool::ZoomOut: dynamicHelpLabel_->setText(Strings::DynamicHelp_MouseTool_ZoomOut()); break;
+        case Canvas::MouseTool::Lap: dynamicHelpLabel_->setText(Strings::DynamicHelp_MouseTool_Lap()); break;
+        default: dynamicHelpLabel_->setText(Strings::DynamicHelp_MouseTool_Pointer()); break;
+    }
+}
+
+void MainWindow::setMouseTool(Canvas::MouseTool tool) {
+    canvas_->setCurrentMouseTool(tool);
+    updateUI();
+}
+
+// -----------------------------------------------------------------------------------------------
+// Lap grid
+
+int MainWindow::selectedLapRow() const {
+    const QModelIndexList rows = laps_->selectionModel() ? laps_->selectionModel()->selectedRows() : QModelIndexList();
+    return rows.isEmpty() ? -1 : rows.first().row();
+}
+
+void MainWindow::selectLapRow(int row) {
+    updatingUINowCounter_++;
+    laps_->selectRow(row);
+    updatingUINowCounter_--;
+}
+
+void MainWindow::calculateLapInfo() {
+    const SessionPtr session = canvas_->currentSession();
+    if (!session) return;
+    const RoutePtr& route = session->route();
+    OptPL lastPL = ParameterizedLocation::start();
+    lapInfoList_.clear();
+    auto& lapTypes = applicationSettings_->lapPropertyTypes();
+    const auto retriever = ExternalRoutePropertyRetriever(session->settings()).delegate();
+    const auto createProperty = [&](const QString& type, const rp::RouteLocations& locations, const rp::RetrieveExternalPropertyDelegate& r) {
+        rp::RoutePropertyPtr p;
+        try {
+            p = rp::RoutePropertyTypes::create(type, session, locations, r);
+        } catch (const std::exception&) {
+        }
+        if (p) p->setCacheManager(cacheManager_);
+        return p;
+    };
+    for (int i = 0; i < session->laps()->count(); i++) {
+        const LapPtr& lap = (*session->laps())[i];
+        const OptPL pl = route->getParameterizedLocationFromTime(lap->time(), lastPL, ParameterizedLocation::Direction::Forward);
+        if (lap->lapType() != LapType::Start && i > 0) {
+            auto lapInfo = std::make_shared<LapInfo>();
+            lapInfo->setLapType(lap->lapType());
+            lapInfo->setIndex(i);
+            const rp::RouteLocations locations(lastPL, pl);
+            for (const auto& t : lapTypes) {
+                if (!t.selected) continue;
+                auto p = createProperty(t.routePropertyType, locations, retriever);
+                lapInfo->addProperty(p ? p : std::make_shared<rp::BlankRouteProperty>());
+            }
+            if (session->laps()->count() > 2) lapInfoList_.push_back(lapInfo);
+        }
+        lastPL = pl;
+    }
+    auto total = std::make_shared<LapInfo>();
+    total->setLapType(LapType::Stop);
+    total->setIndex(-1);
+    for (const auto& t : lapTypes) {
+        if (!t.selected) continue;
+        const rp::RoutePropertyTypeInfo* info = rp::RoutePropertyTypes::find(t.routePropertyType);
+        rp::RoutePropertyPtr p;
+        if (info && info->kind == rp::RoutePropertyKind::Span) {
+            if (!info->routeFromStartPropertyType.isEmpty())
+                p = createProperty(info->routeFromStartPropertyType, rp::RouteLocations(OptPL(route->lastPL())), retriever);
+        } else if (info && info->kind == rp::RoutePropertyKind::FromStart) {
+            p = createProperty(t.routePropertyType, rp::RouteLocations(OptPL(route->lastPL())), retriever);
+        }
+        total->addProperty(p ? p : std::make_shared<rp::BlankRouteProperty>());
+    }
+    lapInfoList_.push_back(total);
+
+    updatingUINowCounter_++;
+    lapModel_->reset(static_cast<int>(lapInfoList_.size()), lapInfoList_.empty() ? 0 : static_cast<int>(lapInfoList_[0]->getProperties().size()));
+    updatingUINowCounter_--;
+    setLapGridHeaders();
+    sortLapGrid();
+    lapModel_->refresh();
+    laps_->resizeColumnsToContents();
+    if (lapModel_->rowCount() > 0) selectLapRow(lapModel_->rowCount() - 1);
+    int width = 0;
+    for (int c = 0; c < lapModel_->columnCount(); c++) width += laps_->columnWidth(c);
+    updatingUINowCounter_++;
+    // rightPanel.Width = sum of column widths + laps.Margin.Horizontal
+    const int rightWidth = width + 16 + 4 + (laps_->verticalScrollBar() ? laps_->style()->pixelMetric(QStyle::PM_ScrollBarExtent) : 0);
+    QList<int> sizes = horizontalSplitter_->sizes();
+    if (sizes.size() == 2) {
+        const int total2 = sizes[0] + sizes[1];
+        sizes[1] = std::min(rightWidth, std::max(100, total2 - 200));
+        sizes[0] = total2 - sizes[1];
+        horizontalSplitter_->setSizes(sizes);
+    }
+    updatingUINowCounter_--;
+}
+
+void MainWindow::setLapGridHeaders() {
+    if (lapInfoList_.empty()) return;
+    const auto props = lapInfoList_[0]->getProperties();
+    for (int i = 0; i < static_cast<int>(props.size()); i++) {
+        if (!props[static_cast<size_t>(i)]) continue;
+        const rp::RoutePropertyTypeInfo* info = rp::RoutePropertyTypes::find(props[static_cast<size_t>(i)]->typeName());
+        if (info && info->displayNameFn) lapModel_->setHeader(i, info->displayName());
+    }
+}
+
+void MainWindow::sortLapGrid() {
+    if (lapInfoList_.size() <= 1) return;
+    int selectedIndex = -1;
+    const int row = selectedLapRow();
+    if (row >= 0 && row < static_cast<int>(lapInfoList_.size())) selectedIndex = lapInfoList_[static_cast<size_t>(row)]->index();
+    const int column = lapSortOrderColumnIndex_;
+    std::stable_sort(lapInfoList_.begin(), lapInfoList_.end(), [column](const LapInfoPtr& a, const LapInfoPtr& b) {
+        if (a->index() == -1) return false;
+        if (b->index() == -1) return true;
+        return a->compareProperty(*b, column) < 0;
+    });
+    if (lapSortOrder_ == SortOrder::Descending) std::reverse(lapInfoList_.begin(), lapInfoList_.end() - 1);
+    for (int i = 0; i < static_cast<int>(lapInfoList_.size()); i++) {
+        if (lapInfoList_[static_cast<size_t>(i)]->index() == selectedIndex) {
+            selectLapRow(i);
+            break;
+        }
+    }
+}
+
+void MainWindow::lapsHeaderClicked(int column) {
+    lapSortOrder_ = (column != lapSortOrderColumnIndex_ || lapSortOrder_ != SortOrder::Ascending) ? SortOrder::Ascending : SortOrder::Descending;
+    lapSortOrderColumnIndex_ = column;
+    sortLapGrid();
+    lapModel_->refresh();
+}
+
+void MainWindow::lapsSelectionChanged() {
+    if (updatingUINow()) return;
+    beginWork();
+    createLapHistogram();
+    drawLapHistogram();
+    createLineGraph();
+    drawLineGraph();
+    alphaAdjustSelectedLap();
+    endWork();
+}
+
+QString MainWindow::getLapsInfoAsText() const {
+    QString s;
+    for (int r = 0; r < lapModel_->rowCount(); r++) {
+        for (int c = 0; c < lapModel_->columnCount(); c++) s += lapModel_->cellText(r, c) + "\t";
+        s += "\n";
+    }
+    return s;
+}
+
+void MainWindow::lapsContextMenu(const QPoint& pos) {
+    QMenu menu(this);
+    menu.addAction(Strings::SelectLapInfoColumns(), this, &MainWindow::selectLapInfoColumns);
+    menu.addAction(Strings::CopyToClipboard(), this, [this] { QApplication::clipboard()->setText(getLapsInfoAsText()); });
+    menu.addAction(Strings::Print(), this, [this] {
+        LapGridViewPrinter printer(laps_);
+        printer.print(canvas_->document() ? canvas_->document()->fileName() : QString());
+    });
+    const int row = laps_->indexAt(pos).row();
+    if (row > -1 && row < lapModel_->rowCount() - 1) {
+        lapIndexToDelete_ = lapInfoList_[static_cast<size_t>(row)]->index();
+        menu.addAction(fr::format(Strings::DeleteLapX(), lapIndexToDelete_), this,
+                       [this] { canvas_->deleteLap((*canvas_->currentSession()->laps())[lapIndexToDelete_]); });
+    }
+    menu.exec(laps_->viewport()->mapToGlobal(pos));
+}
+
+void MainWindow::selectLapInfoColumns() {
+    SelectableRoutePropertyTypeNameCollection types = applicationSettings_->lapPropertyTypes();
+    if (!types.empty()) types.erase(types.begin());
+    SelectRoutePropertyTypesForm form(types, this);
+    form.setWindowTitle(Strings::SelectLapInfoColumns());
+    if (form.exec() == QDialog::Accepted) {
+        SelectableRoutePropertyTypeNameCollection newTypes{{"LapNumber", true}};
+        for (const auto& t : form.routePropertyTypes()) newTypes.push_back(t);
+        applicationSettings_->setLapPropertyTypes(newTypes);
+        calculateLapInfo();
+    }
+}
+
+// -----------------------------------------------------------------------------------------------
+// Color range
+
+std::optional<double> MainWindow::parseColorRangeValue(const QString& text) const {
+    return getNumericConverterFromWaypointAttribute(selectedColorCodingAttribute())->toNumeric(text);
+}
+
+QString MainWindow::formatColorRangeValue(std::optional<double> value) const {
+    return getNumericConverterFromWaypointAttribute(selectedColorCodingAttribute())->toString(value);
+}
+
+void MainWindow::showGradientEditor() {
+    if (!canvas_->currentSession()) return;
+    GradientEditor editor(this);
+    const QString path = gradientsFolder();
+    std::vector<GradientPtr> list;
+    const auto addUnique = [&list](const GradientPtr& g) {
+        if (!g) return;
+        for (const auto& x : list)
+            if (x->equals(*g)) return;
+        list.push_back(g);
+    };
+    for (const auto& [a, rls] : SessionSettings::createDefaultRouteLineSettingsCollection()) addUnique(rls->colorRange()->gradient());
+    for (const auto& [a, rls] : canvas_->currentSession()->settings()->routeLineSettingsCollection()) addUnique(rls->colorRange()->gradient());
+    for (const auto& g : getGradientsInFolder(path)) addUnique(g);
+    editor.setGradients(list);
+    editor.setCurrentGradient(colorRangeIntervalSlider_->colorRange() ? colorRangeIntervalSlider_->colorRange()->gradient() : nullptr);
+    if (editor.exec() == QDialog::Accepted) {
+        QDir dir(path);
+        if (dir.exists())
+            for (const QString& f : dir.entryList(QDir::Files)) dir.remove(f);
+        saveGradientsToFolder(editor.gradients(), path);
+        if (editor.currentGradient()) {
+            beginWork();
+            const auto& rls = canvas_->currentSession()->settings()->routeLineSettingsCollection().at(selectedColorCodingAttribute());
+            rls->colorRange()->setGradient(editor.currentGradient());
+            rls->setMonochromeColor(editor.currentGradient()->getColor(1.0));
+            updateUI();
+            canvas_->drawMap(Canvas::Route | Canvas::Markers);
+            createLapHistogram();
+            drawLapHistogram();
+            createLineGraph();
+            drawLineGraph();
+            endWork();
+        }
+    }
+}
+
+void MainWindow::updateColorRangeInterval(WaypointAttribute attribute, double minValue, double maxValue, bool setSlidersToMinAndMax) {
+    if (attribute == WaypointAttribute::Pace && minValue > 1800.0) minValue = 1800.0;
+    if (attribute == WaypointAttribute::Pace && maxValue > 1800.0) maxValue = 1800.0;
+    const auto& crs = canvas_->document()->settings()->colorRangeIntervalSliderSettings().at(attribute);
+    const auto& rls = canvas_->currentSession()->settings()->routeLineSettingsCollection().at(attribute);
+    updatingUINowCounter_++;
+    crs->setMinValue(minValue);
+    crs->setMaxValue(maxValue);
+    const ColorRangePtr& cr = rls->colorRange();
+    if (setSlidersToMinAndMax) {
+        cr->setStartValue(crs->minValue());
+        cr->setEndValue(crs->maxValue());
+    } else {
+        if (cr->startValue() < crs->minValue()) cr->setStartValue(crs->minValue());
+        if (cr->startValue() > crs->maxValue()) cr->setStartValue(crs->maxValue());
+        if (cr->endValue() < crs->minValue()) cr->setEndValue(crs->minValue());
+        if (cr->endValue() > crs->maxValue()) cr->setEndValue(crs->maxValue());
+    }
+    updatingUINowCounter_--;
+}
+
+void MainWindow::performColorRangeIntervalAutoAdjustment() {
+    if (!canvas_->currentSession()) return;
+    const WaypointAttribute attribute = selectedColorCodingAttribute();
+    auto list = canvas_->currentSession()->route()->getOrderedValues(attribute, getAutoAdjustColorRangeIntervalPercentages(attribute), TimeSpan(0, 0, 1));
+    if (list.size() > 1 && list[0] && list[1]) {
+        const double d = *list[1] - *list[0];
+        list[0] = *list[0] - 0.1 * d;
+        list[1] = *list[1] + 0.1 * d;
+        if (attribute == WaypointAttribute::Pace) list[1] = std::min(1800.0, *list[1]);
+        if (attribute == WaypointAttribute::DirectionDeviationToNextLap) list[0] = 0.0;
+        if (attribute == WaypointAttribute::MapReadingDuration) list[0] = 0.0;
+        beginWork();
+        updateColorRangeInterval(attribute, *list[0], *list[1], true);
+        performFullRedraw();
+        endWork();
+    }
+}
+
+void MainWindow::performFullRedraw() {
+    if (openingDocumentNow_) return;
+    updateUI();
+    canvas_->drawMap(Canvas::Route | Canvas::Markers);
+    createLapHistogram();
+    drawLapHistogram();
+    createLineGraph();
+    drawLineGraph();
+}
+
+void MainWindow::colorRangeIntervalButtonClick() {
+    if (!canvas_->document()) return;
+    const auto& crs = canvas_->document()->settings()->colorRangeIntervalSliderSettings().at(selectedColorCodingAttribute());
+    ColorRangeIntervalEditor editor(getNumericConverterFromWaypointAttribute(selectedColorCodingAttribute()), crs->minValue(), crs->maxValue(), this);
+    if (editor.exec() == QDialog::Accepted) {
+        beginWork();
+        updateColorRangeInterval(selectedColorCodingAttribute(), editor.intervalStart(), editor.intervalEnd(), false);
+        performFullRedraw();
+        endWork();
+    }
+}
+
+void MainWindow::colorRangeIntervalSliderEndValueChanged() {
+    if (updatingUINow()) return;
+    beginWork();
+    colorRangeIntervalSliderEndValueChanging();
+    canvas_->drawMap(Canvas::Route | Canvas::Markers);
+    createLapHistogram();
+    drawLapHistogram();
+    createLineGraph();
+    drawLineGraph();
+    endWork();
+}
+
+void MainWindow::colorRangeIntervalSliderStartValueChanged() {
+    if (updatingUINow()) return;
+    beginWork();
+    colorRangeIntervalSliderStartValueChanging();
+    canvas_->drawMap(Canvas::Route | Canvas::Markers);
+    createLapHistogram();
+    drawLapHistogram();
+    createLineGraph();
+    drawLineGraph();
+    endWork();
+}
+
+void MainWindow::colorRangeIntervalSliderEndValueChanging() {
+    if (updatingUINow() || !colorRangeIntervalSlider_->colorRange() || !canvas_->currentSession()) return;
+    updatingUINowCounter_++;
+    const double endValue = colorRangeIntervalSlider_->colorRange()->endValue();
+    colorRangeEndValue_->setText(formatColorRangeValue(endValue));
+    currentRouteLineSettings()->colorRange()->setEndValue(endValue);
+    colorRangeEndValue_->selectAll();
+    updatingUINowCounter_--;
+}
+
+void MainWindow::colorRangeIntervalSliderStartValueChanging() {
+    if (updatingUINow() || !colorRangeIntervalSlider_->colorRange() || !canvas_->currentSession()) return;
+    updatingUINowCounter_++;
+    const double startValue = colorRangeIntervalSlider_->colorRange()->startValue();
+    colorRangeStartValue_->setText(formatColorRangeValue(startValue));
+    currentRouteLineSettings()->colorRange()->setStartValue(startValue);
+    colorRangeStartValue_->selectAll();
+    updatingUINowCounter_--;
+}
+
+void MainWindow::colorRangeStartValueLeave() {
+    if (!canvas_->currentSession()) return;
+    const std::optional<double> v = parseColorRangeValue(colorRangeStartValue_->text());
+    const RouteLineSettingsPtr rls = currentRouteLineSettings();
+    if (v) {
+        if (*v < colorRangeIntervalSlider_->minValue()) {
+            colorRangeIntervalSlider_->setMinValue(*v);
+            updateColorRangeInterval(selectedColorCodingAttribute(), colorRangeIntervalSlider_->minValue(), colorRangeIntervalSlider_->maxValue(), false);
+            updateUI();
+        }
+        rls->colorRange()->setStartValue(std::max(std::min(*v, colorRangeIntervalSlider_->maxValue()), colorRangeIntervalSlider_->minValue()));
+    }
+    colorRangeStartValue_->setText(formatColorRangeValue(rls->colorRange()->startValue()));
+    if (colorRangeIntervalSlider_->colorRange()) colorRangeIntervalSlider_->colorRange()->setStartValue(rls->colorRange()->startValue());
+}
+
+void MainWindow::colorRangeEndValueLeave() {
+    if (!canvas_->currentSession()) return;
+    const std::optional<double> v = parseColorRangeValue(colorRangeEndValue_->text());
+    const RouteLineSettingsPtr rls = currentRouteLineSettings();
+    if (v) {
+        if (*v > colorRangeIntervalSlider_->maxValue()) {
+            colorRangeIntervalSlider_->setMaxValue(*v);
+            updateColorRangeInterval(selectedColorCodingAttribute(), colorRangeIntervalSlider_->minValue(), colorRangeIntervalSlider_->maxValue(), false);
+            updateUI();
+        }
+        rls->colorRange()->setEndValue(std::max(std::min(*v, colorRangeIntervalSlider_->maxValue()), colorRangeIntervalSlider_->minValue()));
+    }
+    colorRangeEndValue_->setText(formatColorRangeValue(rls->colorRange()->endValue()));
+    if (colorRangeIntervalSlider_->colorRange()) colorRangeIntervalSlider_->colorRange()->setEndValue(rls->colorRange()->endValue());
+}
+
+void MainWindow::colorCodingAttributesChanged() {
+    beginWork();
+    canvas_->setPreventRedraw(true);
+    canvas_->setColorCodingAttribute(selectedColorCodingAttribute());
+    canvas_->setSecondaryColorCodingAttribute(selectedSecondaryColorCodingAttribute());
+    canvas_->setPreventRedraw(false);
+    if (!updatingUINow()) updateUI();
+    createLapHistogram();
+    drawLapHistogram();
+    createLineGraph();
+    drawLineGraph();
+    canvas_->drawMap(Canvas::Route | Canvas::Markers);
+    endWork();
+}
+
+void MainWindow::routeLineMaskVisibleChanged() {
+    if (!canvas_->currentSession()) return;
+    currentRouteLineSettings()->setMaskVisible(routeLineMaskVisible_->isChecked());
+    if (!updatingUINow()) canvas_->drawMap(Canvas::Route | Canvas::Markers);
+}
+
+void MainWindow::gradientAlphaAdjustmentValueChanged() {
+    if (updatingUINow() || !canvas_->currentSession()) return;
+    const RouteLineSettingsPtr rls = currentRouteLineSettings();
+    rls->setAlphaAdjustment(gradientAlphaAdjustment_->value() / 10.0);
+    colorRangeIntervalSlider_->setAlphaAdjustment(rls->alphaAdjustment());
+    colorRangeIntervalSlider_->update();
+    if (!gradientAlphaAdjustment_->isSliderDown()) gradientAlphaAdjustmentReleased();  // keyboard / wheel / click changes
+}
+
+void MainWindow::gradientAlphaAdjustmentReleased() {
+    if (updatingUINow() || !canvas_->currentSession()) return;
+    const RouteLineSettingsPtr rls = currentRouteLineSettings();
+    LapPtr lap;
+    const int row = selectedLapRow();
+    if (row >= 0 && row < lapModel_->rowCount() - 1) lap = (*canvas_->currentSession()->laps())[lapInfoList_[static_cast<size_t>(row)]->index()];
+    canvas_->alphaAdjustLap(canvas_->currentSession(), lap, GraphicsUtil::combineAlphaAdjustments(rls->alphaAdjustment(), 0.5),
+                            GraphicsUtil::combineAlphaAdjustments(rls->alphaAdjustment(), -0.5), rls->alphaAdjustment());
+    canvas_->drawMap(Canvas::Route | Canvas::Markers);
+}
+
+void MainWindow::routeLineMaskColorButtonClick() {
+    if (!canvas_->currentSession()) return;
+    ColorChooser chooser(this);
+    const RouteLineSettingsPtr rls = currentRouteLineSettings();
+    const bool adjust = canvas_->currentMouseTool() == Canvas::MouseTool::AdjustRoute;
+    chooser.setColor(adjust ? rls->monochromeColor() : rls->maskColor());
+    if (chooser.exec() == QDialog::Accepted) {
+        if (adjust)
+            rls->setMonochromeColor(chooser.color());
+        else
+            rls->setMaskColor(chooser.color());
+        updateUI();
+        canvas_->drawMap(Canvas::Route | Canvas::Markers);
+    }
+}
+
+void MainWindow::routeLineMaskWidthChanged() {
+    if (updatingUINow() || !canvas_->currentSession()) return;
+    currentRouteLineSettings()->setMaskWidth(routeLineMaskWidth_->value());
+    canvas_->drawMap(Canvas::Route | Canvas::Markers);
+}
+
+void MainWindow::routeLineWidthChanged() {
+    if (updatingUINow() || !canvas_->currentSession()) return;
+    if (canvas_->currentMouseTool() == Canvas::MouseTool::AdjustRoute)
+        currentRouteLineSettings()->setMonochromeWidth(routeLineWidth_->value());
+    else
+        currentRouteLineSettings()->setWidth(routeLineWidth_->value());
+    canvas_->drawMap(Canvas::Route | Canvas::Markers);
+}
+
+// -----------------------------------------------------------------------------------------------
+// Zoom / hover / momentaneous info
+
+void MainWindow::updateZoom() {
+    if (startingUpNow_ || updatingZoomNow_) return;
+    updatingZoomNow_ = true;
+    QString s = toolStripZoom_->currentText();
+    s.remove('%');
+    bool ok = false;
+    double zoom = QLocale().toDouble(s.trimmed(), &ok);
+    if (!ok) zoom = s.trimmed().toDouble(&ok);
+    zoom = ok ? zoom / 100.0 : 1.0;
+    canvas_->setZoom(zoom);
+    toolStripZoom_->setCurrentText(QString("%1 %").arg(std::lround(canvas_->zoom() * 100.0)));
+    updatingZoomNow_ = false;
+}
+
+void MainWindow::canvasBeforeZoomChanged() {
+    beginWork();
+    updateUI();
+}
+
+void MainWindow::canvasAfterZoomChanged() {
+    updateUI();
+    toolStripZoom_->lineEdit()->selectAll();
+    endWork();
+}
+
+void MainWindow::canvasDocumentChanged() {
+    updateUI();
+    documentChanged_ = true;
+}
+
+void MainWindow::canvasRouteMouseHover(const ParameterizedLocation& pl, bool isClose) {
+    handleMouseHover(pl, isClose);
+#ifdef FR_HAVE_LINEGRAPH
+    if (isClose && lineGraph_->graph() && canvas_->currentSession()) {
+        const RoutePtr& route = canvas_->currentSession()->route();
+        double value = 0.0;
+        switch (lineGraph_->graph()->xAxisAttribute()) {
+            case DomainAttribute::TimeOfDay:
+                value = static_cast<double>(route->getTimeFromParameterizedLocation(pl).toLocalTime().ticks()) / 10000000.0;
+                break;
+            case DomainAttribute::ElapsedTime:
+                value = static_cast<double>(route->getTimeFromParameterizedLocation(pl).ticks() - route->firstWaypoint()->time().ticks()) / 10000000.0;
+                break;
+            case DomainAttribute::Distance:
+                value = route->getAttributeFromParameterizedLocation(WaypointAttribute::Distance, pl).value_or(0.0);
+                break;
+        }
+        lineGraph_->setHoverXValue(value);
+    } else {
+        lineGraph_->setHoverXValue(std::nullopt);
+    }
+#endif
+}
+
+void MainWindow::handleMouseHover(const OptPL& pl, bool showMarker) {
+    if (showMarker && pl)
+        updateMomentaneousInfo(pl);
+    else
+        resetMomentaneousInfo();
+}
+
+void MainWindow::resetMomentaneousInfo() { updateMomentaneousInfo(std::nullopt); }
+
+void MainWindow::calculateMomentaneousInfoLabelRectangles() {
+    momentaneousInfoLabelRectangles_.clear();
+    if (!canvas_->document() || !canvas_->currentSession()) return;
+    const SessionPtr session = canvas_->currentSession();
+    const RoutePtr& route = session->route();
+    int row = 0;
+    const QMargins pad = momentaneousInfoPanel_->contentsMargins();
+    int x = pad.left();
+    int rowHeight = 0;
+    const QFontMetrics fm(momentaneousInfoPanel_->font());
+    const auto retriever = ExternalRoutePropertyRetriever(session->settings()).delegate();
+    const int padH = MomentaneousInfoPanel::padL + MomentaneousInfoPanel::padR;
+    const int padV = MomentaneousInfoPanel::padT + MomentaneousInfoPanel::padB;
+    for (const auto& type : applicationSettings_->momentaneousInfoPropertyTypes()) {
+        if (!type.selected) continue;
+        rp::RoutePropertyPtr property;
+        try {
+            property = rp::RoutePropertyTypes::create(type.routePropertyType, session, rp::RouteLocations(OptPL(route->firstPL())), retriever);
+        } catch (const std::exception&) {
+            continue;
+        }
+        if (!property || !property->containsValue()) continue;
+        QString fmt = routePropertyNameAndValueFormat(property->typeName());
+        if (fmt.isEmpty()) fmt = property->typeName() + ": {0}";
+        const QString text = fr::format(fmt, property->maxWidthString());
+        // TextRenderer.MeasureText adds some horizontal padding
+        QSize size(fm.horizontalAdvance(text) + fm.averageCharWidth(), fm.height());
+        if (rowHeight == 0) rowHeight = size.height() + padV;
+        if (x + size.width() + padH + pad.right() > momentaneousInfoPanel_->width()) {
+            row++;
+            x = pad.left();
+        }
+        const QRect r(QPoint(x + MomentaneousInfoPanel::padL, row * rowHeight + MomentaneousInfoPanel::padT + pad.top()), size);
+        x += size.width() + padH;
+        momentaneousInfoLabelRectangles_.emplace_back(type.routePropertyType, r);
+    }
+    momentaneousInfoPanel_->setVisible(true);
+    momentaneousInfoPanel_->setFixedHeight(std::max((row + 1) * (rowHeight == 0 ? 20 : rowHeight) + pad.top() + pad.bottom(), 1));
+    updateMomentaneousInfo(std::nullopt);
+}
+
+void MainWindow::updateMomentaneousInfo(const OptPL& pl) {
+    momentaneousInfoPanel_->pl = pl;
+    momentaneousInfoPanel_->repaint();
+}
+
+void MainWindow::momentaneousInfoContextMenu(const QPoint& pos) {
+    QMenu menu(this);
+    menu.addAction(Strings::SelectMomentaneousInfoProperties(), this, &MainWindow::selectMomentaneousInfoProperties);
+    menu.exec(momentaneousInfoPanel_->mapToGlobal(pos));
+}
+
+void MainWindow::selectMomentaneousInfoProperties() {
+    SelectRoutePropertyTypesForm form(applicationSettings_->momentaneousInfoPropertyTypes(), this);
+    form.setWindowTitle(Strings::SelectMomentaneousInfoProperties());
+    if (form.exec() == QDialog::Accepted) {
+        applicationSettings_->setMomentaneousInfoPropertyTypes(form.routePropertyTypes());
+        calculateMomentaneousInfoLabelRectangles();
+    }
+}
+
+void MainWindow::alphaAdjustSelectedLap() {
+    const int row = selectedLapRow();
+    if (row < 0 || !canvas_->currentSession()) return;
+    const SessionPtr session = canvas_->currentSession();
+    LapPtr lap;
+    if (row < lapModel_->rowCount() - 1) lap = (*session->laps())[lapInfoList_[static_cast<size_t>(row)]->index()];
+    const RouteLineSettingsPtr rls = currentRouteLineSettings();
+    canvas_->alphaAdjustLap(session, lap, GraphicsUtil::combineAlphaAdjustments(rls->alphaAdjustment(), 0.5),
+                            GraphicsUtil::combineAlphaAdjustments(rls->alphaAdjustment(), -0.5), rls->alphaAdjustment());
+    if (lap) {
+        const LapPtr& previous = (*session->laps())[lapInfoList_[static_cast<size_t>(row)]->index() - 1];
+        const auto rect = session->adjustedRoute()->getBoundingRectangle(session->route()->getParameterizedLocationFromTime(previous->time()),
+                                                                         session->route()->getParameterizedLocationFromTime(lap->time()));
+        if (rect) canvas_->ensureLegIsVisible(*rect, true);
+    }
+}
+
+// -----------------------------------------------------------------------------------------------
+// Lap histogram / line graph
+
+void MainWindow::createLapHistogram() {
+    const int row = selectedLapRow();
+    if (row < 0 || !canvas_->currentSession()) {
+        lapHistogram_.reset();
+        return;
+    }
+#ifdef FR_HAVE_COLORFUL_HISTOGRAM
+    lapHistogram_ = std::make_shared<ColorfulHistogram>();
+    const SessionPtr session = canvas_->currentSession();
+    const LapInfoPtr& lapInfo = lapInfoList_[static_cast<size_t>(row)];
+    DateTime t0, t1;
+    if (lapInfo->index() == -1) {
+        t0 = session->route()->firstWaypoint()->time();
+        t1 = session->route()->lastWaypoint()->time();
+    } else {
+        t0 = (*session->laps())[lapInfo->index() - 1]->time();
+        t1 = (*session->laps())[lapInfo->index()]->time();
+    }
+    const RoutePtr& route = session->route();
+    const WaypointAttribute attribute = selectedColorCodingAttribute();
+    const OptPL pl0 = route->getParameterizedLocationFromTime(t0);
+    const OptPL pl1 = route->getParameterizedLocationFromTime(t1);
+    lapHistogram_->histogramData().clear();
+    if (pl0 && pl1)
+        for (const auto& v : route->getMomentaneousValueList(attribute, *pl0, *pl1, TimeSpan(0, 0, 1)))
+            if (v) lapHistogram_->histogramData().push_back(*v);
+    const auto& rls = session->settings()->routeLineSettingsCollection().at(attribute);
+    const auto& crs = canvas_->document()->settings()->colorRangeIntervalSliderSettings().at(attribute);
+    lapHistogram_->setStartValue(crs->minValue());
+    lapHistogram_->setEndValue(crs->maxValue());
+    lapHistogram_->setBinWidth(canvas_->document()->settings()->lapHistogramSettings().at(attribute)->binWidth());
+    lapHistogram_->setColorRange(rls->colorRange());
+    lapHistogram_->setXAxisCaption(WaypointAttributeString(attribute).name() + " (" + WaypointAttributeString(attribute).unit() + ")");
+    lapHistogram_->setIncludeOutOfRangeValues(true);
+    lapHistogram_->setXAxisNumericConverter(getNumericConverterFromWaypointAttribute(attribute));
+    lapHistogram_->setXAxisScaleCreator(createScaleCreatorLikeSlider(lapHistogram_->startValue(), lapHistogram_->endValue(), 10));
+#endif
+}
+
+void MainWindow::validateAndFormatLapHistogramBinWidthValue() {
+    if (!canvas_->document()) return;
+    beginWork();
+    const std::optional<double> v = parseColorRangeValue(lapHistogramBinWidth_->text());
+    const auto& s = canvas_->document()->settings()->lapHistogramSettings().at(selectedColorCodingAttribute());
+    if (v) s->setBinWidth(*v);
+    lapHistogramBinWidth_->setText(formatColorRangeValue(s->binWidth()));
+    createLapHistogram();
+    drawLapHistogram();
+    endWork();
+}
+
+void MainWindow::drawLapHistogram() { lapHistogramPanel_->update(); }
+
+void MainWindow::exportLapHistogramImage() {
+#ifdef FR_HAVE_COLORFUL_HISTOGRAM
+    if (!lapHistogram_) return;
+    int filterIndex = 1;
+    const QString filter = Strings::FileFilter_JpegFiles() + "|" + Strings::FileFilter_PngFiles() + "|" + Strings::FileFilter_TiffFiles();
+    const QString dir = initialFolder(static_cast<int>(ApplicationSettings::FileDialogType::ExportImage));
+    const QString name = fileNameProposalBase() + ", " + Strings::Histogram();
+    const QString fileName = showFileDialog(true, Strings::ExportImageTitle(), filter, dir, dir.isEmpty() ? name : QDir(dir).filePath(name), &filterIndex);
+    if (fileName.isEmpty()) return;
+    beginWork();
+    try {
+        const char* format = filterIndex == 2 ? "PNG" : filterIndex == 3 ? "TIFF" : "JPEG";
+        const QMargins m = lapHistogramPanel_->contentsMargins();
+        QImage image(lapHistogramPanel_->width() - m.left() - m.right(), lapHistogramPanel_->height() - m.top() - m.bottom(), QImage::Format_ARGB32);
+        image.fill(Qt::white);
+        QPainter g(&image);
+        lapHistogram_->draw(g, QRectF(0, 0, image.width(), image.height()));
+        g.end();
+        if (!image.save(fileName, format)) throw Exception(fileName);
+        setInitialFolder(static_cast<int>(ApplicationSettings::FileDialogType::ExportImage), fileName);
+    } catch (const std::exception& e) {
+        showExceptionMessageBox(e, Strings::Error_ExportImage());
+    }
+    endWork();
+#endif
+}
+
+void MainWindow::createLineGraph() {
+#ifdef FR_HAVE_LINEGRAPH
+    if (!canvas_->document() || !lineGraph_->graph()) return;
+    const int row = selectedLapRow();
+    if (row < 0) return;
+    const SessionPtr session = canvas_->currentSession();
+    const WaypointAttribute attribute = selectedColorCodingAttribute();
+    const auto& crs = canvas_->document()->settings()->colorRangeIntervalSliderSettings().at(attribute);
+    const LineGraphPtr& graph = lineGraph_->graph();
+    graph->setYAxisAttribute(attribute);
+    graph->setSession(session);
+    graph->setYAxisMinValue(crs->minValue());
+    graph->setYAxisMaxValue(crs->maxValue());
+    graph->setYAxisScaleCreator(createScaleCreatorLikeSlider(crs->minValue(), crs->maxValue(), 10));
+    graph->setYAxisNumericConverter(getNumericConverterFromWaypointAttribute(attribute));
+    graph->setXAxisAttribute(DomainAttribute::TimeOfDay);
+    const LapInfoPtr& lapInfo = lapInfoList_[static_cast<size_t>(row)];
+    const RoutePtr& route = session->route();
+    if (lapInfo->index() == -1) {
+        graph->setStartPL(route->getParameterizedLocationFromTime(route->firstWaypoint()->time()).value_or(route->firstPL()));
+        graph->setEndPL(route->getParameterizedLocationFromTime(route->lastWaypoint()->time()).value_or(route->firstPL()));
+    } else {
+        graph->setStartPL(route->getParameterizedLocationFromTime((*session->laps())[lapInfo->index() - 1]->time()).value_or(route->firstPL()));
+        graph->setEndPL(route->getParameterizedLocationFromTime((*session->laps())[lapInfo->index()]->time()).value_or(route->firstPL()));
+    }
+    switch (attribute) {
+        case WaypointAttribute::Pace: graph->setYAxisCaption(Strings::Pace() + " (" + Strings::Unit_Pace() + ")"); break;
+        case WaypointAttribute::Speed: graph->setYAxisCaption(Strings::Speed() + " (" + Strings::Unit_Speed() + ")"); break;
+        case WaypointAttribute::HeartRate: graph->setYAxisCaption(Strings::HeartRate() + " (" + Strings::Unit_HeartRate() + ")"); break;
+        case WaypointAttribute::Altitude: graph->setYAxisCaption(Strings::Altitude() + " (" + Strings::Unit_Altitude() + ")"); break;
+        case WaypointAttribute::DirectionDeviationToNextLap:
+            graph->setYAxisCaption(Strings::Direction() + " (" + Strings::Unit_Direction() + ")");
+            break;
+        case WaypointAttribute::MapReadingDuration: graph->setYAxisCaption(Strings::MapReadingDuration()); break;
+        default: break;
+    }
+    switch (graph->xAxisAttribute()) {
+        case DomainAttribute::TimeOfDay: graph->setXAxisCaption(Strings::Time()); break;
+        case DomainAttribute::ElapsedTime: graph->setXAxisCaption(Strings::ElapsedTime()); break;
+        case DomainAttribute::Distance: graph->setXAxisCaption(Strings::Distance() + " (" + Strings::Unit_Distance() + ")"); break;
+    }
+    graph->calculate();
+    lineGraph_->create();
+#endif
+}
+
+void MainWindow::drawLineGraph() { lineGraph_->draw(); }
+
+void MainWindow::validateAndFormatSmoothingIntervalLengthValue() {
+    if (!canvas_->document()) return;
+    beginWork();
+    const numeric::TimeConverter tc(numeric::TimeConverter::TimeConverterType::ElapsedTime);
+    const std::optional<double> v = tc.toNumeric(smoothingIntervalLength_->text());
+    const WaypointAttribute attribute = selectedColorCodingAttribute();
+    auto& intervals = canvas_->document()->settings()->defaultSessionSettings()->smoothingIntervals();
+    if (v) {
+        intervals[attribute] = Interval(-*v / 2.0, *v / 2.0);
+        if (attribute == WaypointAttribute::Speed) intervals[WaypointAttribute::Pace] = intervals[attribute];
+        if (attribute == WaypointAttribute::Pace) intervals[WaypointAttribute::Speed] = intervals[attribute];
+        for (const auto& session : *canvas_->document()->sessions()) session->route()->setSmoothingIntervals(intervals);
+        canvas_->drawMap(Canvas::Route | Canvas::Markers);
+        calculateLapInfo();
+        createLapHistogram();
+        drawLapHistogram();
+        createLineGraph();
+        drawLineGraph();
+    }
+    smoothingIntervalLength_->setText(tc.toString(intervals.at(attribute).length()));
+    endWork();
+}
+
+void MainWindow::validateAndFormatCircleTimeRadiusValue() {
+    if (!canvas_->document()) return;
+    beginWork();
+    bool ok = false;
+    const double r = QLocale().toDouble(circleTimeRadius_->text(), &ok);
+    if (ok) {
+        canvas_->document()->settings()->defaultSessionSettings()->setCircleTimeRadius(r);
+        calculateLapInfo();
+        createLapHistogram();
+        drawLapHistogram();
+        createLineGraph();
+        drawLineGraph();
+    }
+    circleTimeRadius_->setText(QString::number(canvas_->document()->settings()->defaultSessionSettings()->circleTimeRadius()));
+    endWork();
+}
+
+void MainWindow::lineGraphMouseHover(const OptPL& pl, bool isClose) {
+    canvas_->drawActiveHandle(pl);
+    handleMouseHover(pl, isClose && pl.has_value());
+}
+
+void MainWindow::lineGraphMouseDown(const OptPL& pl, bool /*isClose*/) {
+    if (!pl) return;
+    switch (canvas_->currentMouseTool()) {
+        case Canvas::MouseTool::Lap:
+            canvas_->addLap(*pl, (QApplication::keyboardModifiers() & Qt::ShiftModifier) != 0);
+            break;
+        case Canvas::MouseTool::Cut:
+            canvas_->cut(*pl);
+            break;
+        default:
+            break;
+    }
+}
+
+// -----------------------------------------------------------------------------------------------
+// Sessions
+
+void MainWindow::sessionsCurrentRowChanged(int row) {
+    if (updatingUINow() || row < 0 || !canvas_->document()) return;
+    canvas_->setCurrentSession((*canvas_->document()->sessions())[row]);
+    canvas_->drawMap(Canvas::Route | Canvas::Markers);
+}
+
+void MainWindow::sessionsItemChanged(QListWidgetItem* item) {
+    if (updatingUINow() || !canvas_->document()) return;
+    const int index = sessions_->row(item);
+    const SessionPtr& session = (*canvas_->document()->sessions())[index];
+    if (item->checkState() == Qt::Unchecked)
+        canvas_->selectedSessions().remove(session);
+    else if (!canvas_->selectedSessions().contains(session))
+        canvas_->selectedSessions().add(session);
+    canvas_->drawMap(Canvas::Route | Canvas::Markers);
+}
+
+void MainWindow::canvasCurrentSessionChanged() {
+    if (openingDocumentNow_) return;
+    updateUI();
+    calculateLapInfo();
+    alphaAdjustSelectedLap();
+    calculateMomentaneousInfoLabelRectangles();
+    createLapHistogram();
+    drawLapHistogram();
+    createLineGraph();
+    drawLineGraph();
+}
+
+// -----------------------------------------------------------------------------------------------
+// Recent documents, panels, full screen, misc
+
+void MainWindow::updateRecentDocumentsListInMenu() {
+    for (QAction* a : recentDocumentActions_) {
+        menuFile_->removeAction(a);
+        a->deleteLater();
+    }
+    recentDocumentActions_.clear();
+    const auto& names = applicationSettings_->recentDocumentFileNames();
+    menuFileRecentDocumentsSeparator_->setVisible(!names.empty());
+    int n = 0;
+    for (const QString& item : names) {
+        n++;
+        const QString prefix = n == 10 ? "1&0" : "&" + QString::number(n);
+        auto* a = new QAction(prefix + " " + pathShortener(item, 50).replace("&", "&&"), this);
+        connect(a, &QAction::triggered, this, [this, item] { openDocumentWithFileName(item, true); });
+        menuFile_->insertAction(menuFileSeparator1_, a);
+        recentDocumentActions_.push_back(a);
+    }
+}
+
+void MainWindow::toggleFullScreen(bool visible) {
+    if (updatingUINow()) return;
+    if (visible) {
+        if (!fullScreen_) {
+            fullScreen_ = true;
+            savedWindowState_ = windowState();
+            savedGeometry_ = geometry();
+            savedRightPanelVisible_ = applicationSettings_->rightPanelVisible();
+            savedBottomPanelVisible_ = applicationSettings_->bottomPanelVisible();
+            applicationSettings_->setRightPanelVisible(false);
+            applicationSettings_->setBottomPanelVisible(false);
+            showFullScreen();
+        }
+    } else if (fullScreen_) {
+        setWindowState(savedWindowState_);
+        if (!(savedWindowState_ & (Qt::WindowMaximized | Qt::WindowFullScreen))) setGeometry(savedGeometry_);
+        applicationSettings_->setRightPanelVisible(savedRightPanelVisible_);
+        applicationSettings_->setBottomPanelVisible(savedBottomPanelVisible_);
+        fullScreen_ = false;
+    }
+    updateUI();
+}
+
+void MainWindow::toggleRightPanel(bool visible) {
+    if (updatingUINow()) return;
+    applicationSettings_->setRightPanelVisible(visible);
+    updateUI();
+}
+
+void MainWindow::toggleBottomPanel(bool visible) {
+    if (updatingUINow()) return;
+    applicationSettings_->setBottomPanelVisible(visible);
+    updateUI();
+}
+
+void MainWindow::showHelp() {
+    const QString url = Strings::HelpUrl();
+    if (url.isEmpty() || !QDesktopServices::openUrl(QUrl(url))) {
+        AboutBox box(this);
+        box.exec();
+    }
+}
+
+void MainWindow::selectUICulture() {
+    // Util.SelectUICulture(showRestartInformation: true)
+    SelectUICultureForm form(this);
+    const QString current = applicationSettings_->uiCulture();
+    form.setUiCulture(current.isEmpty() ? QLocale::system().name() : current);
+    if (form.exec() != QDialog::Accepted) return;
+    if (!current.isEmpty() && form.uiCulture() == current) return;
+    applicationSettings_->setUiCulture(form.uiCulture());
+    applicationSettings_->save();
+    QMessageBox::information(this, Strings::QuickRoute(), Strings::UICultureChangeTakesEffectAtNextRestart());
+}
+
+void MainWindow::handleCommandLine(const QStringList& args) {
+    if (args.size() == 2 && args[0].toLower() == "/openingoogleearth") {
+        openInGoogleEarthFromCommandLine(args[1]);
+        return;
+    }
+    if (args.size() == 1 && !openDocumentWithFileName(args[0], false)) newDocument(args[0]);
+}
+
+void MainWindow::openInGoogleEarthFromCommandLine(const QString& fileName) {
+    const WaypointAttribute attribute = WaypointAttribute::Pace;
+    auto p = std::make_shared<exporters::ColorRangeProperties>();
+    p->setNumericConverter(getNumericConverterFromWaypointAttribute(attribute));
+    p->setScaleCreator(std::make_shared<numeric::TimeScaleCreator>(210.0, 1200.0, 10, false));
+    p->setScaleCaption(WaypointAttributeString(attribute).name());
+    p->setScaleUnit(WaypointAttributeString(attribute).unit());
+    openInGoogleEarth(fileName, attribute, std::nullopt, p);
+    applicationSettings_->save();
+    QTimer::singleShot(0, qApp, &QApplication::quit);
+}
+
+void MainWindow::handleDroppedFiles(const QMimeData* data) {
+    DragDropManager manager;
+    const auto names = manager.getDroppedFileNames(data, FileFormatManager::getQuickRouteFileExtensions());
+    if (!names.empty())
+        openDocumentWithFileName(names[0], true);
+    else
+        QMessageBox::critical(this, Strings::QuickRoute(), Strings::Error_InvalidQuickRouteFile());
+}
+
+void MainWindow::dragEnterEvent(QDragEnterEvent* e) {
+    if (e->mimeData()->hasUrls()) e->acceptProposedAction();
+}
+
+void MainWindow::dropEvent(QDropEvent* e) {
+    e->acceptProposedAction();
+    // Defer so the drag source is released before modal dialogs show.
+    auto* copy = new QMimeData();
+    copy->setUrls(e->mimeData()->urls());
+    QTimer::singleShot(0, this, [this, copy] {
+        handleDroppedFiles(copy);
+        delete copy;
+    });
+}
+
+void MainWindow::closeEvent(QCloseEvent* e) {
+    if (documentChanged_ && querySaveDocument() == QMessageBox::Cancel) {
+        e->ignore();
+        return;
+    }
+    if (!fullScreen_) {
+        applicationSettings_->setWindowState(isMaximized() ? FormWindowState::Maximized : FormWindowState::Normal);
+        if (!isMaximized()) {
+            applicationSettings_->setWindowSize(size());
+            applicationSettings_->setWindowLocation(pos());
+        }
+    } else {
+        applicationSettings_->setRightPanelVisible(savedRightPanelVisible_);
+        applicationSettings_->setBottomPanelVisible(savedBottomPanelVisible_);
+    }
+    applicationSettings_->save();
+    e->accept();
+}
+
+void MainWindow::resizeEvent(QResizeEvent* e) {
+    QMainWindow::resizeEvent(e);
+    calculateMomentaneousInfoLabelRectangles();
+}
+
+void MainWindow::changeEvent(QEvent* e) {
+    if (e->type() == QEvent::LanguageChange) retranslateUi();
+    QMainWindow::changeEvent(e);
+}
+
+bool MainWindow::eventFilter(QObject* watched, QEvent* event) {
+    if (event->type() == QEvent::FocusOut) {
+        // *_Leave handlers
+        if (watched == colorRangeStartValue_) colorRangeStartValueLeave();
+        else if (watched == colorRangeEndValue_) colorRangeEndValueLeave();
+        else if (watched == smoothingIntervalLength_) validateAndFormatSmoothingIntervalLengthValue();
+        else if (watched == circleTimeRadius_) validateAndFormatCircleTimeRadiusValue();
+        else if (watched == lapHistogramBinWidth_) validateAndFormatLapHistogramBinWidthValue();
+        else if (watched == toolStripZoom_) updateZoom();
+    } else if (event->type() == QEvent::Leave && watched == lineGraph_) {
+#ifdef FR_HAVE_LINEGRAPH
+        lineGraph_->setHoverXValue(std::nullopt);
+#endif
+        resetMomentaneousInfo();
+    } else if (event->type() == QEvent::MouseButtonPress && watched == gradientAlphaAdjustment_) {
+        if (static_cast<QMouseEvent*>(event)->button() == Qt::RightButton) {
+            gradientAlphaAdjustment_->setValue(0);
+            gradientAlphaAdjustmentReleased();
+            return true;
+        }
+    } else if (event->type() == QEvent::KeyPress && watched == laps_) {
+        auto* ke = static_cast<QKeyEvent*>(event);
+        if (ke->key() == Qt::Key_Delete && ke->modifiers() == Qt::NoModifier) {
+            const int index = selectedLapRow();
+            if (index > -1 && index < lapModel_->rowCount() - 1)
+                canvas_->deleteLap((*canvas_->currentSession()->laps())[lapInfoList_[static_cast<size_t>(index)]->index()]);
+            return true;
+        }
+    }
+    return QMainWindow::eventFilter(watched, event);
+}
+
+}  // namespace fr::ui

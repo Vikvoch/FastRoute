@@ -162,6 +162,11 @@ void Canvas::setSecondaryColorCodingAttribute(std::optional<WaypointAttribute> v
 
 QSize Canvas::canvasSize() const { return canvasPanel_->size(); }
 
+QPoint Canvas::mapToPanel(const PointD& mapLocation) const {
+    return QPoint(static_cast<int>(std::lround(zoom_ * mapLocation.x)) - scrX_->value() + origo_.x(),
+                  static_cast<int>(std::lround(zoom_ * mapLocation.y)) - scrY_->value() + origo_.y());
+}
+
 IMarkerDrawerPtr Canvas::markerDrawer(MarkerType type) const {
     if (!currentSession_ || !currentSession_->settings()) return nullptr;
     const auto& drawers = currentSession_->settings()->markerDrawers();

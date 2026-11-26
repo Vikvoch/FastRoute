@@ -5,6 +5,7 @@
 // also the persisted identifier in ApplicationSettings (SelectableRoutePropertyTypeName::routePropertyType).
 #pragma once
 
+#include "core/RoutePropertyType.h"
 #include "core/routeproperties/RouteProperty.h"
 
 #include <QString>
@@ -48,5 +49,9 @@ public:
     static bool isFromStart(const QString& name);
     static bool isMomentaneous(const QString& name);
 };
+
+// C# new RoutePropertyType(RouteProperty rp): the property's type name plus Location (momentaneous) or
+// Start/End (span).
+RoutePropertyType makeRoutePropertyType(const RouteProperty& p);
 
 }  // namespace fr::rp
