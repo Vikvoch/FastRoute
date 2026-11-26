@@ -89,6 +89,12 @@ if(WIN32)
                     "$<TARGET_RUNTIME_DLLS:FastRoute>" "$<TARGET_FILE_DIR:FastRoute>"
             COMMAND_EXPAND_LISTS)
     endif()
+    # libheif loads its codec DLLs (libde265, x265) indirectly: copy every vcpkg runtime DLL.
+    file(GLOB FR_VCPKG_DLLS "${CMAKE_SOURCE_DIR}/vcpkg_installed/x64-windows/bin/*.dll")
+    if(FR_VCPKG_DLLS)
+        add_custom_command(TARGET FastRoute POST_BUILD
+            COMMAND ${CMAKE_COMMAND} -E copy_if_different ${FR_VCPKG_DLLS} "$<TARGET_FILE_DIR:FastRoute>")
+    endif()
 endif()
 
 # ---------------------------------------------------------------------------

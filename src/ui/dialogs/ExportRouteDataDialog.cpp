@@ -1,5 +1,7 @@
 #include "ui/dialogs/ExportRouteDataDialog.h"
 
+#include "core/routeproperties/RoutePropertyTypes.h"
+
 #include "ui/dialogs/SelectRoutePropertyTypesForm.h"
 
 #include <QComboBox>
@@ -148,49 +150,21 @@ bool ExportRouteDataDialog::eventFilter(QObject* watched, QEvent* event) {
     return QDialog::eventFilter(watched, event);
 }
 
-#ifdef FR_UI_HAVE_EXPORT_ROUTE_DATA_SETTINGS
-
-namespace {
-template <typename T>
-auto& derefItem(T& x) {
-    if constexpr (requires { *x; x.get(); })
-        return *x;
-    else
-        return x;
-}
-using SettingsCollection = std::decay_t<decltype(std::declval<fr::exporters::ExportRouteDataSettings&>().routePropertyTypes())>;
-template <typename C>
-struct CollectionTraits {
-    using Collection = C;
-};
-template <typename C>
-struct CollectionTraits<std::shared_ptr<C>> {
-    using Collection = C;
-};
-using Collection = typename CollectionTraits<SettingsCollection>::Collection;
-using Item = typename Collection::value_type;
-
-QString itemToString(const Item& item) {
-    const auto& x = derefItem(const_cast<Item&>(item));
-    return x.toString();
-}
-}  // namespace
 
 ExportRouteDataDialog::ExportRouteDataDialog(const std::shared_ptr<fr::exporters::ExportRouteDataSettings>& settings, QWidget* parent)
     : QDialog(parent) {
     initializeComponent();
     const auto settingsPtr = settings ? settings : std::make_shared<fr::exporters::ExportRouteDataSettings>();
     samplingIntervalDropdown_->setCurrentText(doubleToString(settingsPtr->samplingInterval().totalSeconds()));
-    auto& collection = derefItem(settingsPtr->routePropertyTypes());
-    std::vector<Item> added;
-    for (auto& routePropertyType : collection) {
+    std::vector<SelectableRoutePropertyTypeName> added;
+    for (const auto& routePropertyType : settingsPtr->routePropertyTypes()) {
         bool contains = false;
-        for (auto& a : added)
-            if (derefItem(a).routePropertyType() == derefItem(routePropertyType).routePropertyType()) contains = true;
+        for (const auto& a : added)
+            if (a.routePropertyType == routePropertyType.routePropertyType) contains = true;
         if (contains) continue;
         added.push_back(routePropertyType);
-        originalItems_.emplace_back(Item(routePropertyType));
-        addItem(itemToString(routePropertyType), derefItem(routePropertyType).selected());
+        originalItems_.emplace_back(routePropertyType);
+        addItem(fr::rp::RoutePropertyTypes::displayName(routePropertyType.routePropertyType), routePropertyType.selected);
     }
     zeroTime_ = settingsPtr->zeroTime();
 }
@@ -199,22 +173,17 @@ std::shared_ptr<fr::exporters::ExportRouteDataSettings> ExportRouteDataDialog::s
     auto result = std::make_shared<fr::exporters::ExportRouteDataSettings>();
     result->setZeroTime(zeroTime_);
     result->setSamplingInterval(samplingInterval());
-    Collection collection;
+    SelectableRoutePropertyTypeNameCollection collection;
     const std::vector<bool> checked = checkedStates();
     for (size_t i = 0; i < originalItems_.size() && i < checked.size(); i++) {
-        Item item = std::any_cast<Item>(originalItems_[i]);
         // C#: new SelectableRoutePropertyType(item.RoutePropertyType, checked)
-        if constexpr (requires { typename Item::element_type; }) item = std::make_shared<typename Item::element_type>(*item);
-        derefItem(item).setSelected(checked[i]);
+        auto item = std::any_cast<SelectableRoutePropertyTypeName>(originalItems_[i]);
+        item.selected = checked[i];
         collection.push_back(item);
     }
-    if constexpr (requires { typename SettingsCollection::element_type; })
-        result->setRoutePropertyTypes(std::make_shared<Collection>(collection));
-    else
-        result->setRoutePropertyTypes(collection);
+    result->setRoutePropertyTypes(collection);
     return result;
 }
 
-#endif
 
 }  // namespace fr::ui

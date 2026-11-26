@@ -114,37 +114,17 @@
 #include "ui/widgets/LineGraphControl.h"
 #include "ui/widgets/ScrollableLabel.h"
 
-#if __has_include("core/exporters/ImageExporter.h")
-#include "core/exporters/ImageExporter.h"
-#define FR_HAVE_IMAGE_EXPORTER 1
-#endif
-#if __has_include("core/exporters/GpxExporter.h")
-#include "core/exporters/GpxExporter.h"
-#define FR_HAVE_GPX_EXPORTER 1
-#endif
-#if __has_include("core/exporters/RouteDataExporter.h")
-#include "core/exporters/RouteDataExporter.h"
-#define FR_HAVE_ROUTEDATA_EXPORTER 1
-#endif
-#if __has_include("core/exporters/KmlExporter.h") && defined(FR_HAVE_IMAGE_EXPORTER)
-#include "core/exporters/KmlExporter.h"
-#define FR_HAVE_KML_EXPORTER 1
-#endif
-#if __has_include("core/exporters/KmlMultipleFilesExporter.h")
-#include "core/exporters/KmlMultipleFilesExporter.h"
-#define FR_HAVE_KML_MULTIPLE_FILES_EXPORTER 1
-#endif
-#include "core/exporters/KmlMultipleFileExporterProperties.h"
-#include "core/exporters/KmlProperties.h"
-#include "core/exporters/ExportRouteDataSettings.h"
-#if __has_include("core/LineGraph.h")
-#include "core/LineGraph.h"
-#define FR_HAVE_LINEGRAPH 1
-#endif
-#if __has_include("core/ColorfulHistogram.h")
 #include "core/ColorfulHistogram.h"
-#define FR_HAVE_COLORFUL_HISTOGRAM 1
-#endif
+#include "core/DomainAttribute.h"
+#include "core/LineGraph.h"
+#include "core/exporters/ExportRouteDataSettings.h"
+#include "core/exporters/GpxExporter.h"
+#include "core/exporters/ImageExporter.h"
+#include "core/exporters/KmlExporter.h"
+#include "core/exporters/KmlMultipleFileExporterProperties.h"
+#include "core/exporters/KmlMultipleFilesExporter.h"
+#include "core/exporters/KmlProperties.h"
+#include "core/exporters/RouteDataExporter.h"
 
 namespace fr::ui {
 
@@ -303,8 +283,17 @@ public:
         setFont(QFont("Calibri", 9));
         setContentsMargins(2, 1, 2, 0);  // Padding (2, 1, 2, 0)
         setContextMenuPolicy(Qt::CustomContextMenu);
+        setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Maximum);
     }
     OptPL pl;
+    int desiredHeight = 25;
+    void setDesiredHeight(int h) {
+        if (h == desiredHeight) return;
+        desiredHeight = h;
+        updateGeometry();
+    }
+    QSize sizeHint() const override { return QSize(100, desiredHeight); }
+    QSize minimumSizeHint() const override { return QSize(0, 1); }
     static constexpr int padL = 6, padT = 3, padR = 6, padB = 3;  // momentaneousInfoLabelPadding
 
 protected:
@@ -362,13 +351,11 @@ protected:
     void paintEvent(QPaintEvent*) override {
         QPainter g(this);
         g.fillRect(rect(), palette().window());
-#ifdef FR_HAVE_COLORFUL_HISTOGRAM
         if (w_->lapHistogram_) {
             const QMargins m = contentsMargins();
             const QRectF r(m.left(), m.top(), width() - m.left() - m.right(), height() - m.top() - m.bottom());
             w_->lapHistogram_->draw(g, r);
         }
-#endif
     }
 
 private:
@@ -579,13 +566,13 @@ void MainWindow::initializeComponent() {
     routeAppearanceToolstrip_->addWidget(routeLineWidthLabel_);
     routeLineWidth_ = new QDoubleSpinBox(this);
     routeLineWidth_->setRange(0, 100);
-    routeLineWidth_->setFixedWidth(52);
+    routeLineWidth_->setFixedWidth(60);
     routeAppearanceToolstrip_->addWidget(routeLineWidth_);
     routeLineMaskVisible_ = makeAction("routeLineMaskVisible", true);
     routeAppearanceToolstrip_->addAction(routeLineMaskVisible_);
     routeLineMaskWidth_ = new QDoubleSpinBox(this);
     routeLineMaskWidth_->setRange(0, 100);
-    routeLineMaskWidth_->setFixedWidth(52);
+    routeLineMaskWidth_->setFixedWidth(60);
     routeAppearanceToolstrip_->addWidget(routeLineMaskWidth_);
     routeLineMaskColorButton_ = makeAction("routeLineMaskColorButton");
     routeAppearanceToolstrip_->addAction(routeLineMaskColorButton_);
@@ -666,6 +653,7 @@ void MainWindow::initializeComponent() {
     laps_->verticalHeader()->setDefaultSectionSize(QFontMetrics(QFont("Calibri", 10)).height() + 6);
     laps_->horizontalHeader()->setSectionsClickable(true);
     laps_->horizontalHeader()->setHighlightSections(false);
+    laps_->horizontalHeader()->setDefaultAlignment(Qt::AlignLeft | Qt::AlignVCenter);
     laps_->setFrameShape(QFrame::NoFrame);
     laps_->setContextMenuPolicy(Qt::CustomContextMenu);
     laps_->setWordWrap(false);
@@ -705,9 +693,7 @@ void MainWindow::initializeComponent() {
     auto* bottomLayout = new QVBoxLayout(bottomPanel_);
     bottomLayout->setContentsMargins(0, 1, 0, 0);
     lineGraph_ = new LineGraphControl(bottomPanel_);
-#ifdef FR_HAVE_LINEGRAPH
     lineGraph_->setGraph(std::make_shared<LineGraph>());
-#endif
     bottomLayout->addWidget(lineGraph_);
 
     horizontalSplitter_->addWidget(canvasContainer);
@@ -720,8 +706,11 @@ void MainWindow::initializeComponent() {
     verticalSplitter_->setStretchFactor(0, 1);
     verticalSplitter_->setStretchFactor(1, 0);
     verticalSplitter_->setSizes({400, 100});
+    verticalSplitter_->setCollapsible(0, false);
+    verticalSplitter_->setCollapsible(1, false);
+    horizontalSplitter_->setCollapsible(0, false);
+    horizontalSplitter_->setCollapsible(1, false);
     momentaneousInfoPanel_ = new MomentaneousInfoPanel(this);
-    momentaneousInfoPanel_->setFixedHeight(25);
     centralLayout->addWidget(verticalSplitter_, 1);
     centralLayout->addWidget(momentaneousInfoPanel_);
     setCentralWidget(central);
@@ -923,7 +912,7 @@ void MainWindow::retranslateUi() {
     lapsLabel_->setText(tr("Split times"));
     exportLapHistogramImage_->setToolTip(tr("Export histogram"));
     lapHistogramBinWidth_->setToolTip(tr("Bar width"));
-    setWindowTitle(Strings::QuickRoute());
+    setWindowTitle(QStringLiteral("FastRoute"));
 }
 
 // -----------------------------------------------------------------------------------------------
@@ -1250,7 +1239,7 @@ void MainWindow::saveDocumentWithFileName(const QString& fileName) {
 int MainWindow::querySaveDocument() {
     const DocumentPtr& doc = canvas_->document();
     const QString name = (!doc || doc->fileName().isNull()) ? Strings::Untitled() : QFileInfo(doc->fileName()).fileName();
-    const int result = QMessageBox::warning(this, Strings::QuickRoute(), fr::format(Strings::PromptSaveChanges(), name),
+    const int result = QMessageBox::warning(this, QStringLiteral("FastRoute"), fr::format(Strings::PromptSaveChanges(), name),
                                             QMessageBox::Yes | QMessageBox::No | QMessageBox::Cancel);
     if (result == QMessageBox::Yes) saveDocument();
     return result;
@@ -1298,7 +1287,6 @@ void MainWindow::exportImage() {
         }
         if (!accepted) return;
         beginWork();
-#ifdef FR_HAVE_IMAGE_EXPORTER
         {
             QFile file(fileName);
             if (!file.open(QIODevice::WriteOnly)) throw Exception(file.errorString());
@@ -1315,9 +1303,6 @@ void MainWindow::exportImage() {
             exporter.export_();
             file.close();
         }
-#else
-        throw Exception("Image export is not available in this build.");
-#endif
         applicationSettings_->setExportImagePercentualImageSize(percentualImageSize);
         if (isJpeg) applicationSettings_->setExportImageQuality(quality);
         setInitialFolder(static_cast<int>(ApplicationSettings::FileDialogType::ExportImage), fileName);
@@ -1337,15 +1322,11 @@ void MainWindow::exportGpx() {
     if (fileName.isEmpty()) return;
     try {
         beginWork();
-#ifdef FR_HAVE_GPX_EXPORTER
         QFile file(fileName);
         if (!file.open(QIODevice::WriteOnly)) throw Exception(file.errorString());
         exporters::GpxExporter exporter(canvas_->currentSession(), &file);
         exporter.export_();
         file.close();
-#else
-        throw Exception("GPX export is not available in this build.");
-#endif
         // (sic) the original stores the folder under ExportImage
         setInitialFolder(static_cast<int>(ApplicationSettings::FileDialogType::ExportImage), fileName);
         endWork();
@@ -1374,7 +1355,6 @@ void MainWindow::exportKmz() {
     try {
         beginWork();
         applicationSettings_->setExportKmlPropertiesJson(dlg.properties()->toJson());
-#ifdef FR_HAVE_KML_EXPORTER
         QFile file(fileName);
         if (!file.open(QIODevice::WriteOnly)) throw Exception(file.errorString());
         auto props = std::make_shared<exporters::ImageExporterProperties>();
@@ -1387,9 +1367,6 @@ void MainWindow::exportKmz() {
         kmlExporter.setKmlProperties(dlg.properties());
         kmlExporter.exportKmz(QDir::temp().filePath("FastRoute_kmz_" + QString::number(QDateTime::currentMSecsSinceEpoch())) + "/");
         file.close();
-#else
-        throw Exception("KMZ export is not available in this build.");
-#endif
         setInitialFolder(static_cast<int>(ApplicationSettings::FileDialogType::ExportFile), fileName);
         endWork();
     } catch (const std::exception& e) {
@@ -1411,16 +1388,12 @@ void MainWindow::exportRouteData() {
     if (!fileName.isEmpty()) {
         try {
             beginWork();
-#ifdef FR_HAVE_ROUTEDATA_EXPORTER
             QFile file(fileName);
             if (!file.open(QIODevice::WriteOnly)) throw Exception(file.errorString());
             exporters::RouteDataExporter exporter(canvas_->currentSession(), &file);
             exporter.setSettings(dlg.settings());
             exporter.export_();
             file.close();
-#else
-            throw Exception("Route data export is not available in this build.");
-#endif
             setInitialFolder(static_cast<int>(ApplicationSettings::FileDialogType::ExportFile), fileName);
             endWork();
         } catch (const std::exception& e) {
@@ -1478,7 +1451,6 @@ void MainWindow::openInGoogleEarth(const DocumentPtr& document, std::optional<Wa
     beginWork();
     try {
         applicationSettings_->setExportKmlPropertiesJson(dlg.properties()->toJson());
-#ifdef FR_HAVE_KML_EXPORTER
         QBuffer buffer;
         buffer.open(QIODevice::WriteOnly);
         auto props = std::make_shared<exporters::ImageExporterProperties>();
@@ -1492,9 +1464,6 @@ void MainWindow::openInGoogleEarth(const DocumentPtr& document, std::optional<Wa
         kmlExporter.exportKmz(QDir::temp().filePath("FastRoute_kmz_" + QString::number(QDateTime::currentMSecsSinceEpoch())) + "/");
         buffer.close();
         openKmzInGoogleEarth(buffer.data());
-#else
-        throw Exception("KMZ export is not available in this build.");
-#endif
         endWork();
     } catch (const std::exception& e) {
         endWork();
@@ -1531,13 +1500,12 @@ void MainWindow::openMultipleFilesInGoogleEarth() {
                     files.push_back({local, name});
                 }
             } catch (const std::exception& e) {
-                showExceptionMessageBox(e, Strings::QuickRoute());
+                showExceptionMessageBox(e, QStringLiteral("FastRoute"));
             }
         } else {
             files.push_back({name, QString()});
         }
     }
-#ifdef FR_HAVE_KML_MULTIPLE_FILES_EXPORTER
     try {
         QStringList localNames;
         for (const auto& f : files) localNames << f.localFileName;
@@ -1563,9 +1531,6 @@ void MainWindow::openMultipleFilesInGoogleEarth() {
     } catch (const std::exception& e) {
         showExceptionMessageBox(Strings::Error_GoogleEarthNotInstalledMessage(), e, Strings::Error_GoogleEarthNotInstalledTitle());
     }
-#else
-    QMessageBox::critical(this, Strings::OpenMultipleFilesInGoogleEarth(), "Not available in this build.");
-#endif
     for (const auto& f : files)
         if (f.isDownloaded()) QFile::remove(f.localFileName);
     endWork();
@@ -1673,9 +1638,9 @@ void MainWindow::updateUI() {
     const DocumentPtr& doc = canvas_->document();
     const bool hasDoc = doc != nullptr;
     if (hasDoc)
-        setWindowTitle((doc->fileName().isNull() ? Strings::Untitled() : QFileInfo(doc->fileName()).fileName()) + " - " + Strings::QuickRoute());
+        setWindowTitle((doc->fileName().isNull() ? Strings::Untitled() : QFileInfo(doc->fileName()).fileName()) + " - " + QStringLiteral("FastRoute"));
     else
-        setWindowTitle(Strings::QuickRoute());
+        setWindowTitle(QStringLiteral("FastRoute"));
     menuFileSave_->setEnabled(hasDoc);
     menuFileSaveAs_->setEnabled(hasDoc);
     menuFileImportSessions_->setEnabled(hasDoc);
@@ -1779,12 +1744,43 @@ void MainWindow::updateUI() {
     dynamicHelpLabel_->setVisible(hasDoc);
     updateDynamicHelp();
     bottomPanel_->setVisible(hasDoc && applicationSettings_->bottomPanelVisible());
+    // FastRoute: QSplitter gives a pane that was hidden before the first layout a size of 0 when it is
+    // shown later; restore sensible default sizes (same proportions as the original designer layout).
+    if (right) {
+        QList<int> sizes = horizontalSplitter_->sizes();
+        if (sizes.size() == 2 && sizes[1] == 0) {
+            const int total = sizes[0] + sizes[1];
+            const int w = std::min(total / 2, std::max(233, total / 4));
+            horizontalSplitter_->setSizes({total - w, w});
+        }
+    }
+    if (bottomPanel_->isVisible()) {
+        QList<int> sizes = verticalSplitter_->sizes();
+        if (sizes.size() == 2 && sizes[1] == 0) {
+            const int total = sizes[0] + sizes[1];
+            const int h = std::min(total / 2, std::max(100, total / 5));
+            verticalSplitter_->setSizes({total - h, h});
+        }
+    }
     switch (tool) {
         case Canvas::MouseTool::Lap: lineGraph_->setCursor(Canvas::getCursor(Canvas::MouseTool::Lap)); break;
         case Canvas::MouseTool::Cut: lineGraph_->setCursor(Canvas::getCursor(Canvas::MouseTool::Cut)); break;
         default: lineGraph_->setCursor(Qt::ArrowCursor); break;
     }
     momentaneousInfoPanel_->setVisible(hasDoc);
+    // FastRoute: QSplitter keeps a zero size for panels that were hidden while the window was laid out.
+    QTimer::singleShot(0, this, [this] {
+        QList<int> h = horizontalSplitter_->sizes();
+        if (rightPanel_->isVisible() && h.size() == 2 && h[1] < 50) {
+            const int total = h[0] + h[1];
+            horizontalSplitter_->setSizes({std::max(0, total - 233), 233});
+        }
+        QList<int> v = verticalSplitter_->sizes();
+        if (bottomPanel_->isVisible() && v.size() == 2 && v[1] < 50) {
+            const int total = v[0] + v[1];
+            verticalSplitter_->setSizes({std::max(0, total - 100), 100});
+        }
+    });
     updatingUINowCounter_--;
 }
 
@@ -1875,7 +1871,18 @@ void MainWindow::calculateLapInfo() {
     setLapGridHeaders();
     sortLapGrid();
     lapModel_->refresh();
-    laps_->resizeColumnsToContents();
+    // AutoSizeColumnsMode.AllCellsExceptHeader
+    {
+        QFont normal("Calibri", 10), bold("Calibri", 10);
+        bold.setBold(true);
+        const QFontMetrics fmNormal(normal), fmBold(bold);
+        for (int c = 0; c < lapModel_->columnCount(); c++) {
+            int w = 20;
+            for (int r = 0; r < lapModel_->rowCount(); r++)
+                w = std::max(w, (r == lapModel_->rowCount() - 1 ? fmBold : fmNormal).horizontalAdvance(lapModel_->cellText(r, c)) + 10);
+            laps_->setColumnWidth(c, w);
+        }
+    }
     if (lapModel_->rowCount() > 0) selectLapRow(lapModel_->rowCount() - 1);
     int width = 0;
     for (int c = 0; c < lapModel_->columnCount(); c++) width += laps_->columnWidth(c);
@@ -1885,7 +1892,7 @@ void MainWindow::calculateLapInfo() {
     QList<int> sizes = horizontalSplitter_->sizes();
     if (sizes.size() == 2) {
         const int total2 = sizes[0] + sizes[1];
-        sizes[1] = std::min(rightWidth, std::max(100, total2 - 200));
+        sizes[1] = std::min(rightWidth, std::max(100, total2 / 2));  // FastRoute: keep at least half of the width for the map
         sizes[0] = total2 - sizes[1];
         horizontalSplitter_->setSizes(sizes);
     }
@@ -2271,7 +2278,6 @@ void MainWindow::canvasDocumentChanged() {
 
 void MainWindow::canvasRouteMouseHover(const ParameterizedLocation& pl, bool isClose) {
     handleMouseHover(pl, isClose);
-#ifdef FR_HAVE_LINEGRAPH
     if (isClose && lineGraph_->graph() && canvas_->currentSession()) {
         const RoutePtr& route = canvas_->currentSession()->route();
         double value = 0.0;
@@ -2290,7 +2296,6 @@ void MainWindow::canvasRouteMouseHover(const ParameterizedLocation& pl, bool isC
     } else {
         lineGraph_->setHoverXValue(std::nullopt);
     }
-#endif
 }
 
 void MainWindow::handleMouseHover(const OptPL& pl, bool showMarker) {
@@ -2330,7 +2335,7 @@ void MainWindow::calculateMomentaneousInfoLabelRectangles() {
         // TextRenderer.MeasureText adds some horizontal padding
         QSize size(fm.horizontalAdvance(text) + fm.averageCharWidth(), fm.height());
         if (rowHeight == 0) rowHeight = size.height() + padV;
-        if (x + size.width() + padH + pad.right() > momentaneousInfoPanel_->width()) {
+        if (x + size.width() + padH + pad.right() > std::max(momentaneousInfoPanel_->width(), width())) {
             row++;
             x = pad.left();
         }
@@ -2339,7 +2344,7 @@ void MainWindow::calculateMomentaneousInfoLabelRectangles() {
         momentaneousInfoLabelRectangles_.emplace_back(type.routePropertyType, r);
     }
     momentaneousInfoPanel_->setVisible(true);
-    momentaneousInfoPanel_->setFixedHeight(std::max((row + 1) * (rowHeight == 0 ? 20 : rowHeight) + pad.top() + pad.bottom(), 1));
+    momentaneousInfoPanel_->setDesiredHeight(std::max((row + 1) * (rowHeight == 0 ? 20 : rowHeight) + pad.top() + pad.bottom(), 1));
     updateMomentaneousInfo(std::nullopt);
 }
 
@@ -2389,7 +2394,6 @@ void MainWindow::createLapHistogram() {
         lapHistogram_.reset();
         return;
     }
-#ifdef FR_HAVE_COLORFUL_HISTOGRAM
     lapHistogram_ = std::make_shared<ColorfulHistogram>();
     const SessionPtr session = canvas_->currentSession();
     const LapInfoPtr& lapInfo = lapInfoList_[static_cast<size_t>(row)];
@@ -2419,7 +2423,6 @@ void MainWindow::createLapHistogram() {
     lapHistogram_->setIncludeOutOfRangeValues(true);
     lapHistogram_->setXAxisNumericConverter(getNumericConverterFromWaypointAttribute(attribute));
     lapHistogram_->setXAxisScaleCreator(createScaleCreatorLikeSlider(lapHistogram_->startValue(), lapHistogram_->endValue(), 10));
-#endif
 }
 
 void MainWindow::validateAndFormatLapHistogramBinWidthValue() {
@@ -2437,7 +2440,6 @@ void MainWindow::validateAndFormatLapHistogramBinWidthValue() {
 void MainWindow::drawLapHistogram() { lapHistogramPanel_->update(); }
 
 void MainWindow::exportLapHistogramImage() {
-#ifdef FR_HAVE_COLORFUL_HISTOGRAM
     if (!lapHistogram_) return;
     int filterIndex = 1;
     const QString filter = Strings::FileFilter_JpegFiles() + "|" + Strings::FileFilter_PngFiles() + "|" + Strings::FileFilter_TiffFiles();
@@ -2460,11 +2462,9 @@ void MainWindow::exportLapHistogramImage() {
         showExceptionMessageBox(e, Strings::Error_ExportImage());
     }
     endWork();
-#endif
 }
 
 void MainWindow::createLineGraph() {
-#ifdef FR_HAVE_LINEGRAPH
     if (!canvas_->document() || !lineGraph_->graph()) return;
     const int row = selectedLapRow();
     if (row < 0) return;
@@ -2506,7 +2506,6 @@ void MainWindow::createLineGraph() {
     }
     graph->calculate();
     lineGraph_->create();
-#endif
 }
 
 void MainWindow::drawLineGraph() { lineGraph_->draw(); }
@@ -2676,7 +2675,7 @@ void MainWindow::selectUICulture() {
     if (!current.isEmpty() && form.uiCulture() == current) return;
     applicationSettings_->setUiCulture(form.uiCulture());
     applicationSettings_->save();
-    QMessageBox::information(this, Strings::QuickRoute(), Strings::UICultureChangeTakesEffectAtNextRestart());
+    QMessageBox::information(this, QStringLiteral("FastRoute"), Strings::UICultureChangeTakesEffectAtNextRestart());
 }
 
 void MainWindow::handleCommandLine(const QStringList& args) {
@@ -2705,7 +2704,7 @@ void MainWindow::handleDroppedFiles(const QMimeData* data) {
     if (!names.empty())
         openDocumentWithFileName(names[0], true);
     else
-        QMessageBox::critical(this, Strings::QuickRoute(), Strings::Error_InvalidQuickRouteFile());
+        QMessageBox::critical(this, QStringLiteral("FastRoute"), Strings::Error_InvalidQuickRouteFile());
 }
 
 void MainWindow::dragEnterEvent(QDragEnterEvent* e) {
@@ -2762,9 +2761,7 @@ bool MainWindow::eventFilter(QObject* watched, QEvent* event) {
         else if (watched == lapHistogramBinWidth_) validateAndFormatLapHistogramBinWidthValue();
         else if (watched == toolStripZoom_) updateZoom();
     } else if (event->type() == QEvent::Leave && watched == lineGraph_) {
-#ifdef FR_HAVE_LINEGRAPH
         lineGraph_->setHoverXValue(std::nullopt);
-#endif
         resetMomentaneousInfo();
     } else if (event->type() == QEvent::MouseButtonPress && watched == gradientAlphaAdjustment_) {
         if (static_cast<QMouseEvent*>(event)->button() == Qt::RightButton) {

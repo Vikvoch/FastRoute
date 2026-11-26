@@ -13,10 +13,8 @@
 #include <optional>
 #include <vector>
 
-#if __has_include("core/exporters/KmlProperties.h")
 #include "core/exporters/KmlProperties.h"
 #define FR_UI_HAVE_KML_PROPERTIES 1
-#endif
 
 class QCheckBox;
 class QComboBox;
@@ -56,14 +54,12 @@ public:
     Values values() const;
     void setValues(const Values& v);
 
-#ifdef FR_UI_HAVE_KML_PROPERTIES
     explicit KmlPropertySelectorDialog(const std::shared_ptr<fr::exporters::KmlProperties>& properties, QWidget* parent = nullptr);
     // A new KmlProperties built from the controls (line/marker styles are defaults, like the original).
     std::shared_ptr<fr::exporters::KmlProperties> properties() const;
     void setProperties(const std::shared_ptr<fr::exporters::KmlProperties>& v);
     static Values toValues(const fr::exporters::KmlProperties& p);
     static std::shared_ptr<fr::exporters::KmlProperties> fromValues(const Values& v);
-#endif
 
     QString dialogTitle() const { return windowTitle(); }
     void setDialogTitle(const QString& v) { setWindowTitle(v); }

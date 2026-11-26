@@ -15,10 +15,8 @@
 #include <memory>
 #include <vector>
 
-#if __has_include("core/exporters/ExportRouteDataSettings.h")
 #include "core/exporters/ExportRouteDataSettings.h"
 #define FR_UI_HAVE_EXPORT_ROUTE_DATA_SETTINGS 1
-#endif
 
 class QComboBox;
 class QLabel;
@@ -34,10 +32,8 @@ public:
     ExportRouteDataDialog(const SelectableRoutePropertyTypeNameCollection& routePropertyTypes, const TimeSpan& samplingInterval,
                           const DateTime& zeroTime, QWidget* parent = nullptr);
 
-#ifdef FR_UI_HAVE_EXPORT_ROUTE_DATA_SETTINGS
     explicit ExportRouteDataDialog(const std::shared_ptr<fr::exporters::ExportRouteDataSettings>& settings, QWidget* parent = nullptr);
     std::shared_ptr<fr::exporters::ExportRouteDataSettings> settings() const;
-#endif
 
     // Entered sampling interval: (0, 3600] seconds, 1 s when invalid.
     TimeSpan samplingInterval() const;

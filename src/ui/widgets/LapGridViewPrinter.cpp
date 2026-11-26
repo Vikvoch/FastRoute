@@ -30,7 +30,7 @@ QFont titleFont() {
     return f;
 }
 
-QString documentName(const QString& title) { return QStringLiteral("%1 - %2").arg(Strings::QuickRoute(), title); }
+QString documentName(const QString& title) { return QStringLiteral("%1 - %2").arg(QStringLiteral("FastRoute"), title); }
 
 // Margins(40, 40, 40, 40) in 1/100 inch.
 void setupLayout(QPagedPaintDevice* device) {

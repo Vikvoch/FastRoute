@@ -469,7 +469,7 @@ QByteArray setQuickRouteExportExif(const QByteArray& jpeg, const Document& docum
     for (const LongLat& c : document.getMapCornersLongLat()) center = center + c / 4.0;
     exif.setGpsLongLat(center.longitude(), center.latitude());
     if (jpegQuality) exif.setJpegQuality(static_cast<int>(static_cast<uint8_t>(100.0 * *jpegQuality)));
-    exif.setSoftware(Strings::QuickRoute() + QLatin1Char(' ') + Document::getVersionString());
+    exif.setSoftware(QStringLiteral("FastRoute") + QLatin1Char(' ') + Document::getVersionString());
     return setJpegExif(jpeg, exif);
 }
 

@@ -1,6 +1,5 @@
 #include "ui/dialogs/OpenMultipleFilesInGoogleEarthDialog.h"
 
-#if __has_include("core/exporters/KmlMultipleFileExporterProperties.h")
 
 #include "core/Strings.h"
 #include "core/exporters/KmlMultipleFileExporterProperties.h"
@@ -266,4 +265,3 @@ void OpenMultipleFilesInGoogleEarthDialog::setPropertiesToControls(const KmlMult
 
 }  // namespace fr::ui
 
-#endif

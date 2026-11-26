@@ -83,7 +83,7 @@ void ImageExporter::createImage() {
         g.setPen(c);
         g.drawText(QRectF(pt, QSizeF(10000, 1000)), Qt::AlignLeft | Qt::AlignTop, s);
     };
-    drawString(Strings::QuickRoute(), font, brush, QPointF(75, 6));
+    drawString(QStringLiteral("FastRoute"), font, brush, QPointF(75, 6));
     drawString(fr::format(Strings::Version(), Document::getVersionString()), font2, brush2, QPointF(77, 28));
     drawString(Strings::WebsiteShortUrl(), font3, brush3, QPointF(77, 42));
     if (p.routeDrawingMode() == Document::RouteDrawingMode::Extended && p.colorRangeProperties()) {

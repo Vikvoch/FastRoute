@@ -286,7 +286,6 @@ void KmlPropertySelectorDialog::updateUI() {
     if (replayTailVisible_->isChecked() && replayTailDuration_->currentText().isEmpty()) replayTailDuration_->setCurrentText(QStringLiteral("60"));
 }
 
-#ifdef FR_UI_HAVE_KML_PROPERTIES
 
 namespace {
 template <typename T>
@@ -355,6 +354,5 @@ std::shared_ptr<fr::exporters::KmlProperties> KmlPropertySelectorDialog::fromVal
     return p;
 }
 
-#endif
 
 }  // namespace fr::ui

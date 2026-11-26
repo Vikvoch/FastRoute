@@ -7,22 +7,17 @@
 
 #include <algorithm>
 
-#if __has_include("core/LineGraph.h")
 #include "core/LineGraph.h"
 #include "core/Route.h"
 #include "core/Session.h"
 #include "core/Waypoint.h"
-#define FR_UI_HAVE_LINE_GRAPH 1
-#endif
 
 namespace fr::ui {
 
 LineGraphControl::LineGraphControl(QWidget* parent) : QWidget(parent) {
     setMouseTracking(true);
     setAutoFillBackground(false);
-#ifdef FR_UI_HAVE_LINE_GRAPH
     graph_ = std::make_shared<LineGraph>();
-#endif
 }
 
 void LineGraphControl::setHoverXValue(std::optional<double> v) {
@@ -43,7 +38,6 @@ void LineGraphControl::resizeEvent(QResizeEvent* event) {
     draw();
 }
 
-#ifdef FR_UI_HAVE_LINE_GRAPH
 
 void LineGraphControl::create() {
     if (width() > 0 && height() > 0 && graph_) {
@@ -135,28 +129,6 @@ void LineGraphControl::handleMouseButton(int x, bool down) {
     }
 }
 
-#else  // FastRoute: core/LineGraph.h not available yet - the control shows an empty background.
-
-void LineGraphControl::create() {
-    if (width() > 0 && height() > 0) {
-        graphBitmap_ = QImage(width(), height(), QImage::Format_ARGB32_Premultiplied);
-        graphBitmap_.fill(palette().color(backgroundRole()));
-    } else {
-        graphBitmap_ = QImage();
-    }
-}
-
-void LineGraphControl::draw(QPainter& g) {
-    if (!graphBitmap_.isNull()) g.drawImage(QPoint(0, 0), graphBitmap_);
-}
-
-OptPL LineGraphControl::getParameterizedLocationFromMouseLocation(int) const { return std::nullopt; }
-
-void LineGraphControl::mouseMoveEvent(QMouseEvent* event) { QWidget::mouseMoveEvent(event); }
-
-void LineGraphControl::handleMouseButton(int, bool) {}
-
-#endif
 
 void LineGraphControl::mousePressEvent(QMouseEvent* event) {
     QWidget::mousePressEvent(event);

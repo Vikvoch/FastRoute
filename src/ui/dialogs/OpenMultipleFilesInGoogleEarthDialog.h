@@ -9,7 +9,6 @@
 #include <vector>
 
 // Needs fr::exporters::KmlMultipleFileExporterProperties (exporters module).
-#if __has_include("core/exporters/KmlMultipleFileExporterProperties.h")
 #define FR_UI_HAVE_OPEN_MULTIPLE_FILES_IN_GOOGLE_EARTH 1
 
 class QCheckBox;
@@ -71,4 +70,3 @@ private:
 
 }  // namespace fr::ui
 
-#endif  // __has_include
