@@ -16,6 +16,7 @@
 #include "ui/widgets/DataGridViewPrinter.h"
 #include "ui/widgets/LapGridViewPrinter.h"
 #include "ui/widgets/LineGraphControl.h"
+#include <QPainter>
 
 using namespace fr;
 using namespace fr::ui;

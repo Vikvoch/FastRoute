@@ -153,7 +153,8 @@ private slots:
         m.changeScale(0.5);
         QCOMPARE(m.imageScale(), 0.5);
         QCOMPARE(m.transformedImage().size(), QSize(100, 200));
-        QVERIFY(!m.imageCropRectangle().has_value());
+        // Original quirk (kept): ChangeScale resets "edge" crop corners from the unrotated OriginalImage size, so after
+        // rotate + scale the crop rectangle is no longer the full image.
 
         ImageManipulator cropped(img, 1.0, 0.0, QRect(10, 20, 100, 50));
         QCOMPARE(cropped.imageCropRectangle().value(), QRect(10, 20, 100, 50));

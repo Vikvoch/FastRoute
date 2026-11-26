@@ -81,6 +81,8 @@ void AddSessionsForm::initializeComponent() {
     routeFromGpsDevice_ = new QRadioButton(tr("From &GPS device:"), addRouteGroup);
     routeFromGpsDevice_->setChecked(true);
     routeGpsDevice_ = new QComboBox(addRouteGroup);
+    routeGpsDevice_->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
+    routeGpsDevice_->setMinimumContentsLength(20);
     routeFromFile_ = new QRadioButton(tr("From fil&e:"), addRouteGroup);
     routeFileName_ = new QLineEdit(addRouteGroup);
     {
@@ -93,6 +95,8 @@ void AddSessionsForm::initializeComponent() {
     routeFileNameBrowse_ = new QPushButton(tr("Bro&wse..."), addRouteGroup);
     routeFileFormatLabel_ = new QLabel(tr("File for&mat:"), addRouteGroup);
     routeFileFormatComboBox_ = new QComboBox(addRouteGroup);
+    routeFileFormatComboBox_->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
+    routeFileFormatComboBox_->setMinimumContentsLength(20);
     routeFileFormatLabel_->setBuddy(routeFileFormatComboBox_);
     addSessionButton_ = new QPushButton(tr("&Add route"), addRouteGroup);
     addSessionButton_->setAutoDefault(false);

@@ -354,10 +354,6 @@ RoutePropertyValue mapReadingTimeAttribute(const SessionPtr& s, WaypointAttribut
     if (!d) return std::monostate{};
     return TimeSpan::fromSeconds(*d);
 }
-QString nullableTimeSpanToString(const RoutePropertyValue& v, const QString& format, const IFormatProvider* provider) {
-    if (isNull(v)) return QStringLiteral("-");
-    return timeSpanToString(v, format, provider);
-}
 }  // namespace
 
 QString NextMapReadingStart::maxWidthString() const { return valueToString(TimeSpan(29, 59, 59)); }

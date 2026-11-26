@@ -157,6 +157,8 @@ void CreateNewForm::initializeComponent() {
     mapImageGroup_ = new QGroupBox(tr("Map image"), this);
     mapImageFromFile_ = new QLabel(tr("From &file:"), mapImageGroup_);
     mapImageFileName_ = new QComboBox(mapImageGroup_);
+    mapImageFileName_->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
+    mapImageFileName_->setMinimumContentsLength(20);
     mapImageFileName_->setEditable(true);
     mapImageFileName_->setInsertPolicy(QComboBox::NoInsert);
     mapImageFileName_->setMinimumWidth(491);
@@ -168,6 +170,8 @@ void CreateNewForm::initializeComponent() {
     mapImageFileNameBrowse_->setMinimumWidth(97);
     mapImageFileFormatLabel_ = new QLabel(tr("File forma&t:"), mapImageGroup_);
     mapImageFileFormatComboBox_ = new QComboBox(mapImageGroup_);
+    mapImageFileFormatComboBox_->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
+    mapImageFileFormatComboBox_->setMinimumContentsLength(20);
     mapImageFileFormatLabel_->setBuddy(mapImageFileFormatComboBox_);
     imageSizeLabel_ = new QLabel(mapImageGroup_);
     imageSizeLabel_->setTextFormat(Qt::RichText);
@@ -216,11 +220,15 @@ void CreateNewForm::initializeComponent() {
     routeFromGpsDevice_ = new QRadioButton(tr("From &GPS device:"), routeGroup_);
     routeFromGpsDevice_->setChecked(true);
     routeGpsDevice_ = new QComboBox(routeGroup_);
+    routeGpsDevice_->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
+    routeGpsDevice_->setMinimumContentsLength(20);
     routeGpsDevice_->setMinimumWidth(491);
     refreshButton_ = new QPushButton(tr("&Refresh"), routeGroup_);
     refreshButton_->setMinimumWidth(97);
     routeFromFile_ = new QRadioButton(tr("From fil&e:"), routeGroup_);
     routeFileName_ = new QComboBox(routeGroup_);
+    routeFileName_->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
+    routeFileName_->setMinimumContentsLength(20);
     routeFileName_->setEditable(true);
     routeFileName_->setInsertPolicy(QComboBox::NoInsert);
     setupFileSystemCompleter(routeFileName_);
@@ -228,6 +236,8 @@ void CreateNewForm::initializeComponent() {
     routeFileNameBrowse_->setMinimumWidth(97);
     routeFileFormatLabel_ = new QLabel(tr("File for&mat:"), routeGroup_);
     routeFileFormatComboBox_ = new QComboBox(routeGroup_);
+    routeFileFormatComboBox_->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
+    routeFileFormatComboBox_->setMinimumContentsLength(20);
     routeFileFormatLabel_->setBuddy(routeFileFormatComboBox_);
 
     auto* routeLayout = new QGridLayout(routeGroup_);
@@ -247,6 +257,8 @@ void CreateNewForm::initializeComponent() {
     personGroup_ = new QGroupBox(tr("Person"), this);
     personNameLabel_ = new QLabel(tr("&Name:"), personGroup_);
     persons_ = new QComboBox(personGroup_);
+    persons_->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
+    persons_->setMinimumContentsLength(20);
     persons_->setEditable(true);
     persons_->setInsertPolicy(QComboBox::NoInsert);
     persons_->setMinimumWidth(491);

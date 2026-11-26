@@ -70,6 +70,18 @@ inline QString doubleToString(const RoutePropertyValue& v, QString format, const
     return formatComposite(provider, format, toDouble(v));
 }
 
+inline QString nullableTimeSpanToString(const RoutePropertyValue& v, const QString& format, const IFormatProvider* provider) {
+    if (isNull(v)) return QStringLiteral("-");
+    return timeSpanToString(v, format, provider);
+}
+
+// TimeSpan.Zero -> "-", otherwise elapsed time with one decimal (no provider).
+inline QString zeroDashTimeSpanToString(const RoutePropertyValue& v, const QString& format, const IFormatProvider* provider) {
+    if (toTimeSpan(v) == TimeSpan::zero()) return QStringLiteral("-");
+    if (!provider) return elapsedTimeString(toTimeSpan(v), 1);
+    return formatComposite(provider, format.isNull() ? QStringLiteral("{0}") : format, toTimeSpan(v));
+}
+
 // Value of an inner property (optionally sharing the cache manager).
 template <typename T, typename... Args>
 RoutePropertyValue innerValue(const RoutePropertyCacheManagerPtr& cacheManager, Args&&... args) {
