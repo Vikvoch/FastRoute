@@ -15,7 +15,7 @@ compatibility). The decompiled original is the specification:
 
 Out of scope (deliberately NOT ported): Publish map (DOMA publisher), WinSplits upload /
 "Add laps from WinSplits" online, update check (NewVersionDialog / QuickRouteServer), donate button,
-Google Earth COM interop (EARTHLib) — "Open in Google Earth" is implemented by writing a KMZ to a
+direct GPS device readers (QuickRoute.GPSDeviceReaders.*, Garmin USB / serial device importers), Google Earth COM interop (EARTHLib) — "Open in Google Earth" is implemented by writing a KMZ to a
 temp file and opening it with the OS default handler.
 
 ## Build

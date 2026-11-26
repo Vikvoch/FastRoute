@@ -16,7 +16,7 @@ if(EXISTS "${CMAKE_SOURCE_DIR}/vcpkg_installed/x64-windows")
     list(APPEND CMAKE_PREFIX_PATH "${CMAKE_SOURCE_DIR}/vcpkg_installed/x64-windows")
 endif()
 
-find_package(Qt6 6.5 REQUIRED COMPONENTS Core Gui Widgets Network Concurrent Pdf SerialPort Svg)
+find_package(Qt6 6.5 REQUIRED COMPONENTS Core Gui Widgets Network Concurrent Pdf Svg)
 qt_standard_project_setup()
 
 find_package(libheif CONFIG QUIET)
@@ -58,21 +58,11 @@ else()
 endif()
 
 # ---------------------------------------------------------------------------
-# GPS device readers (serial / USB devices)
-# ---------------------------------------------------------------------------
-file(GLOB_RECURSE FR_DEVICE_SOURCES CONFIGURE_DEPENDS src/devices/*.cpp src/devices/*.h)
-add_library(fastroute_devices STATIC ${FR_DEVICE_SOURCES})
-target_link_libraries(fastroute_devices PUBLIC fastroute_core Qt6::SerialPort Qt6::Widgets)
-if(WIN32)
-    target_link_libraries(fastroute_devices PRIVATE setupapi)
-endif()
-
-# ---------------------------------------------------------------------------
 # UI library (widgets, dialogs, main window)
 # ---------------------------------------------------------------------------
 file(GLOB_RECURSE FR_UI_SOURCES CONFIGURE_DEPENDS src/ui/*.cpp src/ui/*.h src/ui/*.ui)
 add_library(fastroute_ui STATIC ${FR_UI_SOURCES})
-target_link_libraries(fastroute_ui PUBLIC fastroute_core fastroute_devices Qt6::Widgets)
+target_link_libraries(fastroute_ui PUBLIC fastroute_core Qt6::Widgets)
 
 # ---------------------------------------------------------------------------
 # Application
@@ -115,7 +105,7 @@ if(FASTROUTE_BUILD_TESTS)
     foreach(_src ${FR_TEST_SOURCES})
         get_filename_component(_name "${_src}" NAME_WE)
         add_executable(${_name} "${_src}")
-        target_link_libraries(${_name} PRIVATE fastroute_core fastroute_devices Qt6::Test)
+        target_link_libraries(${_name} PRIVATE fastroute_core Qt6::Test)
         # UI tests (test_dialogs, test_ui*) need the UI library and the icon resources.
         if(_name STREQUAL "test_dialogs" OR _name MATCHES "^test_ui")
             target_link_libraries(${_name} PRIVATE fastroute_ui)

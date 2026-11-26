@@ -6,7 +6,7 @@ exported orienteering map, adjust it to the map, and analyse pace, heart rate, s
 map-reading behaviour.
 
 FastRoute keeps QuickRoute's feature set and file compatibility, apart from online publishing
-(DOMA, WinSplits). It adds:
+(DOMA, WinSplits) and direct GPS device reading. It adds:
 
 * **More map formats**: HEIC/HEIF photos and PDF maps, on top of JPEG/PNG/GIF/TIFF/BMP/KMZ/.qrt.
 * **More activity formats**: KML/KMZ, IGC, NMEA, Suunto SML, TrainingPeaks PWX and gzip-compressed
@@ -18,7 +18,7 @@ See [docs/FEATURES.md](docs/FEATURES.md) for the full feature checklist.
 ## Building (Windows)
 
 Requirements: Visual Studio 2022 (MSVC, C++ workload), CMake ≥ 3.24, Ninja, Qt 6.8 (msvc2022_64,
-with the `qtpdf`, `qtimageformats`, `qtserialport` and `qtpositioning` modules).
+with the `qtpdf`, `qtimageformats` and `qtpositioning` modules).
 
 ```bat
 :: one-time: native dependencies (libheif with the libde265 decoder, miniz) via vcpkg manifest mode
@@ -40,7 +40,6 @@ Qt is expected at `C:\Users\vikto\Qt\6.8.3\msvc2022_64`. Edit `tools\build.cmd` 
 | `src/core/routeproperties` | The ~80 analysis properties shown in the split-times grid |
 | `src/core/importers`, `src/core/exporters` | Activity file importers; KMZ/GPX/image/route-data exporters |
 | `src/io` | `.qrt` (.NET BinaryFormatter) reader/writer, QuickRoute JPEG extension data, EXIF, image loading (HEIC/PDF) |
-| `src/devices` | GPS device readers (Garmin USB, GlobalSat GH-615M, JJ-Connect Registrator SE) |
 | `src/ui` | Main window, map canvas, dialogs and custom controls |
 | `resources` | Icons, cursors, translations (taken from the original application) |
 | `docs` | Porting conventions, `.qrt` format notes, feature checklist |

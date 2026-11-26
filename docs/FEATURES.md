@@ -1,7 +1,8 @@
 # FastRoute feature checklist
 
 Parity target: QuickRoute 2.4 (Windows/.NET). FastRoute keeps every feature except online publishing
-(Publish map to DOMA, WinSplits integration) and the update check / donate button.
+(Publish map to DOMA, WinSplits integration), direct GPS device reading (Garmin USB, GlobalSat, JJ-Connect —
+import the device's exported files instead) and the update check / donate button.
 
 ## Documents
 - [ ] New document from map + route (Create New wizard: map file, route file or GPS device, sessions, time offset)
@@ -24,7 +25,6 @@ Parity target: QuickRoute 2.4 (Windows/.NET). FastRoute keeps every feature exce
 - [ ] GPX 1.0 / 1.1 (tracks, routes, waypoints; heart rate via Garmin TrackPointExtension)
 - [ ] Garmin TCX, Garmin FIT
 - [ ] FRWD txt, Navilock .act, Polar HRM, Polar ProTrainer, Garmin ANT Agent history
-- [ ] GPS devices: Garmin Forerunner USB, GlobalSat GH-615M, JJ-Connect Registrator SE (serial)
 - [ ] NEW: KML/KMZ tracks, IGC, NMEA, Suunto SML, TrainingPeaks PWX, gzip-compressed variants (*.gpx.gz, *.fit.gz, …)
 - [ ] Session/lap selection when a file/device contains several activities
 
