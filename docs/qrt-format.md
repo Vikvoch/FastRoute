@@ -211,7 +211,7 @@ MapReadingDuration entries after loading.
 
 | class | kind | members (declared) |
 |---|---|---|
-| RouteLineSettings | ISerializable | `colorRange` Class ColorRange, `width` Double, `maskColor` Int32 (ARGB), `maskWidth` Double, `maskVisible` Boolean, `alphaAdjustment` Double, `monochromeWidth` Double, `monochromeColor` Int32 (ARGB). Old files: only the first 6 (reader checks `MemberCount > 6`; missing monochrome → `MonochromeColor = gradient.GetColor(1)`, width = `width` on load) |
+| RouteLineSettings | ISerializable | `colorRange` Class ColorRange, `width` Double, `maskColor` Int32 (ARGB), `maskWidth` Double, `maskVisible` Boolean, `alphaAdjustment` Double, `monochromeWidth` Double, `monochromeColor` Int32 (ARGB). Old files: only the first 6 (reader checks `MemberCount > 6`; missing → monochromeColor = ARGB(160, Red), monochromeWidth = 3; UpdateDocumentToCurrentVersion only replaces a transparent-black monochromeColor) |
 | ColorRange | ISerializable | `gradient` Class Gradient, `startValue` Double, `endValue` Double |
 | Gradient | ISerializable | `colors` PrimitiveArray Int32 (ARGB per stop), `locations` PrimitiveArray Double, `name` String |
 | CircleDrawer | ISerializable | `color` Int32, `radius` Double, `lineWidth` Double |

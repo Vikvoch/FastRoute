@@ -56,7 +56,7 @@ GradientListBox::GradientListBox(QWidget* parent) : QListWidget(parent) {
 }
 
 void GradientListBox::setGradients(const std::vector<GradientPtr>& gradients) {
-    const QSignalBlocker blocker(this);
+    QSignalBlocker blocker(this);
     clear();
     gradients_ = gradients;
     for (size_t i = 0; i < gradients_.size(); i++) addItem(QString());
