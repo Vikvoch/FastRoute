@@ -25,6 +25,7 @@
 #include "ui/widgets/DragDropManager.h"
 #include "ui/widgets/FileSelectorControl.h"
 
+#include <QAbstractItemView>
 #include <QApplication>
 #include <QComboBox>
 #include <QCompleter>
