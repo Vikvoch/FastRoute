@@ -4,7 +4,7 @@
   "description": "FastRoute - route analysis for orienteering (C++/Qt rewrite of QuickRoute)",
   "builtin-baseline": "c9cd2d02a271c8bc4ddcf1e30997a09f2750c1c2",
   "dependencies": [
-    { "name": "libheif", "default-features": false, "features": ["hevc"] },
+    { "name": "libheif", "default-features": false, "features": ["libde265", "hevc"] },
     "miniz"
   ]
 }

@@ -52,4 +52,4 @@ private slots:
 };
 
 QTEST_MAIN(FoundationTests)
-#include "test_main.moc"
+#include "test_foundation.moc"

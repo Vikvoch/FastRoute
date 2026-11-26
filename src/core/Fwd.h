@@ -46,6 +46,7 @@ class LineGraphPoint;
 class LongLatBox;
 class LongLatFormatter;
 class Map;
+class MapReadingSimpleState;
 class PngEncodingInfo;
 class QuickRouteJpegExtensionData;
 class Route;
@@ -109,6 +110,7 @@ using LineGraphPointPtr = std::shared_ptr<LineGraphPoint>;
 using LongLatBoxPtr = std::shared_ptr<LongLatBox>;
 using LongLatFormatterPtr = std::shared_ptr<LongLatFormatter>;
 using MapPtr = std::shared_ptr<Map>;
+using MapReadingSimpleStatePtr = std::shared_ptr<MapReadingSimpleState>;
 using PngEncodingInfoPtr = std::shared_ptr<PngEncodingInfo>;
 using QuickRouteJpegExtensionDataPtr = std::shared_ptr<QuickRouteJpegExtensionData>;
 using RoutePtr = std::shared_ptr<Route>;
@@ -131,6 +133,25 @@ using IAdjustedWaypointCreatorPtr = std::shared_ptr<IAdjustedWaypointCreator>;
 using IImageEncodingInfoPtr = std::shared_ptr<IImageEncodingInfo>;
 using IMapImageFileExporterPtr = std::shared_ptr<IMapImageFileExporter>;
 using IMarkerDrawerPtr = std::shared_ptr<IMarkerDrawer>;
+class PublishMapSettingsItem;
+using PublishMapSettingsItemPtr = std::shared_ptr<PublishMapSettingsItem>;
+
+namespace numeric {
+class NumericConverter;
+class IntConverter;
+class TimeConverter;
+class ScaleCreatorBase;
+class DoubleScaleCreator;
+class IntScaleCreator;
+class TimeScaleCreator;
+using NumericConverterPtr = std::shared_ptr<NumericConverter>;
+using IntConverterPtr = std::shared_ptr<IntConverter>;
+using TimeConverterPtr = std::shared_ptr<TimeConverter>;
+using ScaleCreatorBasePtr = std::shared_ptr<ScaleCreatorBase>;
+using DoubleScaleCreatorPtr = std::shared_ptr<DoubleScaleCreator>;
+using IntScaleCreatorPtr = std::shared_ptr<IntScaleCreator>;
+using TimeScaleCreatorPtr = std::shared_ptr<TimeScaleCreator>;
+}  // namespace numeric
 
 // Enums declared in their own headers (forward-declarable because of fixed underlying type).
 enum class LapType : int;

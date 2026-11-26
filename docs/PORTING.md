@@ -24,8 +24,15 @@ temp file and opening it with the OS default handler.
     e.g. tools\build.cmd build-core fastroute_core
 
 Always use your OWN build directory (several workers build in parallel). Sources are globbed
-(`CONFIGURE_DEPENDS`) so new files are picked up automatically. Run tests with Qt on PATH:
-`set PATH=C:\Users\vikto\Qt\6.8.3\msvc2022_64\bin;%PATH%` then `<build-dir>\fr_tests.exe`.
+(`CONFIGURE_DEPENDS`) so new files are picked up automatically.
+
+Tests: add `tests\test_<module>.cpp` (QtTest, `QTEST_MAIN`, `#include "test_<module>.moc"`); each file
+becomes its own executable `test_<module>`. Use the `FR_TESTDATA_DIR` macro to locate test files.
+Build with `tools\build.cmd <dir> test_<module>`, run with Qt on PATH:
+`cmd /c "set PATH=C:\Users\vikto\Qt\6.8.3\msvc2022_64\bin;%PATH% && <dir>\test_<module>.exe"`.
+
+Do NOT run git commands that change state (commit, add, checkout, reset, stash) — the lead integrates and commits.
+Only create/modify files inside the directories assigned to you (plus `core/Fwd.h` additions and your own tests).
 Compiler: MSVC 2022 (C++20), Qt 6.8.3 at C:\Users\vikto\Qt\6.8.3\msvc2022_64.
 Test data (personal files, git-ignored): `testdata\` (.qrt, QuickRoute .jpg, .gpx, .tcx, .fit).
 

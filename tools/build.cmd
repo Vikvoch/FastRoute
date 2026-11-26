@@ -2,14 +2,14 @@
 rem Usage: tools\build.cmd [build-dir] [target] [config]
 rem   build-dir  defaults to "build"      (use a private dir per parallel worker, e.g. build-agent1)
 rem   target     defaults to "all"        (e.g. fastroute_core, fastroute_ui, FastRoute, fr_tests)
-rem   config     defaults to "RelWithDebInfo"
+rem   config     defaults to "Release" (disk space is limited; use RelWithDebInfo only when debugging)
 setlocal
 set BUILD_DIR=%~1
 if "%BUILD_DIR%"=="" set BUILD_DIR=build
 set TARGET=%~2
 if "%TARGET%"=="" set TARGET=all
 set CONFIG=%~3
-if "%CONFIG%"=="" set CONFIG=RelWithDebInfo
+if "%CONFIG%"=="" set CONFIG=Release
 
 if not defined VSINSTALLDIR call "C:\Program Files\Microsoft Visual Studio\2022\Community\VC\Auxiliary\Build\vcvars64.bat" >nul
 cd /d "%~dp0.."

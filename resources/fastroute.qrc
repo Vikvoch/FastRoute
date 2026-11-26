@@ -45,5 +45,13 @@
     <file alias="cursors/ZoomIn.cur">cursors/ZoomIn.cur</file>
     <file alias="cursors/ZoomOut.cur">cursors/ZoomOut.cur</file>
     <file alias="FastRoute.ico">FastRoute.ico</file>
+    <file alias="translations/de.json">translations/de.json</file>
+    <file alias="translations/fi.json">translations/fi.json</file>
+    <file alias="translations/fr.json">translations/fr.json</file>
+    <file alias="translations/it.json">translations/it.json</file>
+    <file alias="translations/lt.json">translations/lt.json</file>
+    <file alias="translations/no.json">translations/no.json</file>
+    <file alias="translations/ru.json">translations/ru.json</file>
+    <file alias="translations/sv.json">translations/sv.json</file>
 </qresource>
 </RCC>

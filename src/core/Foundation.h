@@ -57,7 +57,10 @@ public:
                  milliseconds * TicksPerMillisecond) {}
 
     // .NET rounds FromSeconds etc. to the nearest millisecond.
-    static TimeSpan fromMilliseconds(double ms) { return TimeSpan(static_cast<int64_t>(std::llround(ms)) * TicksPerMillisecond); }
+    // .NET Framework: rounded to whole milliseconds, half away from zero.
+    static TimeSpan fromMilliseconds(double ms) {
+        return TimeSpan(static_cast<int64_t>(ms + (ms >= 0 ? 0.5 : -0.5)) * TicksPerMillisecond);
+    }
     static TimeSpan fromSeconds(double s) { return fromMilliseconds(s * 1000.0); }
     static TimeSpan fromMinutes(double m) { return fromMilliseconds(m * 60000.0); }
     static TimeSpan fromHours(double h) { return fromMilliseconds(h * 3600000.0); }
@@ -142,7 +145,12 @@ public:
 
     DateTime addTicks(int64_t t) const { return DateTime(ticks_ + t, kind_); }
     DateTime add(TimeSpan ts) const { return addTicks(ts.ticks()); }
-    DateTime addMilliseconds(double v) const { return addTicks(static_cast<int64_t>(std::llround(v * TimeSpan::TicksPerMillisecond))); }
+    // .NET Framework semantics (QuickRoute 2.4 ran on .NET 2.0): the offset is rounded to whole
+    // milliseconds, half away from zero, before being applied.
+    DateTime addMilliseconds(double v) const {
+        const int64_t ms = static_cast<int64_t>(v + (v >= 0 ? 0.5 : -0.5));
+        return addTicks(ms * TimeSpan::TicksPerMillisecond);
+    }
     DateTime addSeconds(double v) const { return addMilliseconds(v * 1000.0); }
     DateTime addMinutes(double v) const { return addMilliseconds(v * 60000.0); }
     DateTime addHours(double v) const { return addMilliseconds(v * 3600000.0); }

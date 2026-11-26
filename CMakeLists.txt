@@ -35,7 +35,9 @@ file(GLOB_RECURSE FR_CORE_SOURCES CONFIGURE_DEPENDS
     src/io/*.cpp src/io/*.h)
 add_library(fastroute_core STATIC ${FR_CORE_SOURCES})
 target_include_directories(fastroute_core PUBLIC src)
-target_link_libraries(fastroute_core PUBLIC Qt6::Core Qt6::Gui Qt6::Network Qt6::Concurrent Qt6::Pdf Qt6::Svg)
+# Widgets: some core classes show dialogs exactly like the original (importer session selectors,
+# export size selectors in QuickRoute.BusinessEntities.Forms).
+target_link_libraries(fastroute_core PUBLIC Qt6::Core Qt6::Gui Qt6::Widgets Qt6::Network Qt6::Concurrent Qt6::Pdf Qt6::Svg)
 
 if(libheif_FOUND)
     target_link_libraries(fastroute_core PRIVATE heif)
@@ -105,10 +107,23 @@ endif()
 if(FASTROUTE_BUILD_TESTS)
     find_package(Qt6 REQUIRED COMPONENTS Test)
     enable_testing()
-    file(GLOB FR_TEST_SOURCES CONFIGURE_DEPENDS tests/*.cpp tests/*.h)
-    if(FR_TEST_SOURCES)
-        add_executable(fr_tests ${FR_TEST_SOURCES})
-        target_link_libraries(fr_tests PRIVATE fastroute_core fastroute_devices Qt6::Test)
-        add_test(NAME fr_tests COMMAND fr_tests)
-    endif()
+    get_target_property(_qmake_t Qt6::qmake IMPORTED_LOCATION)
+    get_filename_component(_qt_bin_for_tests "${_qmake_t}" DIRECTORY)
+    # Every tests/test_<name>.cpp becomes its own QtTest executable "test_<name>".
+    # Tests find test data through FR_TESTDATA_DIR (git-ignored testdata/ folder).
+    file(GLOB FR_TEST_SOURCES CONFIGURE_DEPENDS tests/test_*.cpp)
+    foreach(_src ${FR_TEST_SOURCES})
+        get_filename_component(_name "${_src}" NAME_WE)
+        add_executable(${_name} "${_src}")
+        target_link_libraries(${_name} PRIVATE fastroute_core fastroute_devices Qt6::Test)
+        # UI tests (test_dialogs, test_ui*) need the UI library and the icon resources.
+        if(_name STREQUAL "test_dialogs" OR _name MATCHES "^test_ui")
+            target_link_libraries(${_name} PRIVATE fastroute_ui)
+            target_sources(${_name} PRIVATE resources/fastroute.qrc)
+        endif()
+        target_compile_definitions(${_name} PRIVATE FR_TESTDATA_DIR="${CMAKE_SOURCE_DIR}/testdata")
+        add_test(NAME ${_name} COMMAND ${_name})
+        set_tests_properties(${_name} PROPERTIES ENVIRONMENT
+            "PATH=${_qt_bin_for_tests}\;${CMAKE_SOURCE_DIR}/vcpkg_installed/x64-windows/bin\;$ENV{PATH}")
+    endforeach()
 endif()
