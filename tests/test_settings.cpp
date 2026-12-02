@@ -51,7 +51,7 @@ private slots:
         QCOMPARE(s.markerDrawers().size(), size_t(7));
 
         const auto& pace = s.routeLineSettingsCollection().at(WaypointAttribute::Pace);
-        QCOMPARE(pace->width(), 3.0);
+        QCOMPARE(pace->width(), 6.0);
         QCOMPARE(pace->maskWidth(), 1.5);
         QVERIFY(pace->maskVisible());
         QCOMPARE(pace->maskColor(), QColor(0, 0, 0, 160));
@@ -59,14 +59,14 @@ private slots:
         QCOMPARE(pace->colorRange()->endValue(), 600.0);
         QCOMPARE(pace->colorRange()->gradient()->name(), QString("Pace"));
         QCOMPARE(pace->monochromeColor(), QColor(255, 0, 0, 255));  // FastRoute: the adjust-route line is opaque red by default
-        QCOMPARE(pace->monochromeWidth(), 6.0);
+        QCOMPARE(pace->monochromeWidth(), 9.0);
 
         const auto& hr = s.routeLineSettingsCollection().at(WaypointAttribute::HeartRate);
         QCOMPARE(hr->maskColor(), QColor(139, 0, 0, 160));
         QCOMPARE(hr->colorRange()->startValue(), 120.0);
         const auto& ddev = s.routeLineSettingsCollection().at(WaypointAttribute::DirectionDeviationToNextLap);
         QCOMPARE(ddev->maskWidth(), 2.0);
-        QCOMPARE(ddev->monochromeWidth(), 7.0);
+        QCOMPARE(ddev->monochromeWidth(), 10.0);
 
         auto start = std::dynamic_pointer_cast<CircleDrawer>(s.markerDrawers().at(MarkerType::Start));
         QVERIFY(start);
@@ -174,7 +174,7 @@ private slots:
 
         QCOMPARE(paceOrig->colorRange()->startValue(), 210.0);
         QCOMPARE(paceOrig->colorRange()->gradient()->colorEntries()[0]->color(), QColor(0, 128, 0, 128));
-        QCOMPARE(paceOrig->width(), 3.0);
+        QCOMPARE(paceOrig->width(), 6.0);
         QCOMPARE(std::dynamic_pointer_cast<CircleDrawer>(d.defaultSessionSettings()->markerDrawers().at(MarkerType::Start))->radius(), 12.0);
         QCOMPARE(d.lapHistogramSettings().at(WaypointAttribute::Pace)->binWidth(), 10.0);
         QCOMPARE(d.colorRangeIntervalSliderSettings().at(WaypointAttribute::Pace)->maxValue(), 600.0);
