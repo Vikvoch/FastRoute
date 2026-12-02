@@ -53,6 +53,9 @@ void ExceptionMessageBox::init(const QString& title, const QString& message, con
     showStackTrace_ = new QPushButton(tr("Show &detailed error information"), this);
     hideStackTrace_ = new QPushButton(tr("Hide &detailed error information"), this);
     hideStackTrace_->setVisible(false);
+    // Keep OK the default button (Enter closes the dialog) even when a details button has focus.
+    showStackTrace_->setAutoDefault(false);
+    hideStackTrace_->setAutoDefault(false);
     ok_ = new QPushButton(tr("OK"), this);
     ok_->setDefault(true);
     connect(showStackTrace_, &QPushButton::clicked, this, &ExceptionMessageBox::showStackTraceClicked);

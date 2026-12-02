@@ -101,7 +101,8 @@ QPushButton {
 }
 QPushButton:hover { background: #F4F5F7; border-color: #B9C1CA; }
 QPushButton:pressed { background: #EEF0F3; }
-QPushButton:default { background: #F26B1D; border-color: #E0601A; color: #FFFFFF; font-weight: 600; }
+/* No font-weight here: Qt sizes buttons with the normal font, so a bolder :default state clips long labels. */
+QPushButton:default { background: #F26B1D; border-color: #E0601A; color: #FFFFFF; }
 QPushButton:default:hover { background: #E0601A; }
 QPushButton:disabled { color: #A3ABB5; background: #F4F5F7; border-color: #E2E5EA; }
 QPushButton:focus { outline: none; }

@@ -12,8 +12,16 @@ set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 option(FASTROUTE_BUILD_TESTS "Build unit tests" ON)
 
 # Make vcpkg manifest packages (installed by tools/vcpkg-install.cmd) discoverable.
-if(EXISTS "${CMAKE_SOURCE_DIR}/vcpkg_installed/x64-windows")
-    list(APPEND CMAKE_PREFIX_PATH "${CMAKE_SOURCE_DIR}/vcpkg_installed/x64-windows")
+# The triplet follows the compiler: MSVC -> x64-windows, MinGW -> x64-mingw-dynamic.
+if(MINGW)
+    set(_fr_default_triplet x64-mingw-dynamic)
+else()
+    set(_fr_default_triplet x64-windows)
+endif()
+set(FR_VCPKG_TRIPLET "${_fr_default_triplet}" CACHE STRING "vcpkg triplet under vcpkg_installed/")
+set(FR_VCPKG_DIR "${CMAKE_SOURCE_DIR}/vcpkg_installed/${FR_VCPKG_TRIPLET}")
+if(EXISTS "${FR_VCPKG_DIR}")
+    list(APPEND CMAKE_PREFIX_PATH "${FR_VCPKG_DIR}")
 endif()
 
 find_package(Qt6 6.5 REQUIRED COMPONENTS Core Gui Widgets Network Concurrent Pdf Svg)
@@ -24,7 +32,15 @@ find_package(miniz CONFIG QUIET)
 
 if(MSVC)
     add_compile_options(/W3 /utf-8 /permissive- /Zc:__cplusplus /MP /bigobj)
-    add_compile_definitions(_USE_MATH_DEFINES NOMINMAX WIN32_LEAN_AND_MEAN _CRT_SECURE_NO_WARNINGS)
+    add_compile_definitions(_CRT_SECURE_NO_WARNINGS)
+else()
+    add_compile_options(-Wall)
+    if(MINGW)
+        add_compile_options(-Wa,-mbig-obj)
+    endif()
+endif()
+if(WIN32)
+    add_compile_definitions(_USE_MATH_DEFINES NOMINMAX WIN32_LEAN_AND_MEAN)
 endif()
 
 # ---------------------------------------------------------------------------
@@ -82,9 +98,16 @@ set_target_properties(FastRoute PROPERTIES OUTPUT_NAME FastRoute)
 if(WIN32)
     get_target_property(_qmake Qt6::qmake IMPORTED_LOCATION)
     get_filename_component(_qtbin "${_qmake}" DIRECTORY)
+    # MSVC: the VC++ runtime is installed system-wide. MinGW: windeployqt copies libstdc++,
+    # libgcc and winpthread next to the exe, or it would not start outside the dev PATH.
+    if(MSVC)
+        set(_fr_runtime_flag --no-compiler-runtime)
+    else()
+        set(_fr_runtime_flag --compiler-runtime)
+    endif()
     add_custom_command(TARGET FastRoute POST_BUILD
         COMMAND "${_qtbin}/windeployqt.exe" --no-translations --no-system-d3d-compiler --no-opengl-sw
-                --no-compiler-runtime "$<TARGET_FILE:FastRoute>" > NUL 2>&1 || (exit 0)
+                ${_fr_runtime_flag} "$<TARGET_FILE:FastRoute>" > NUL 2>&1 || (exit 0)
         COMMENT "Deploying Qt runtime")
     if(libheif_FOUND OR miniz_FOUND)
         add_custom_command(TARGET FastRoute POST_BUILD
@@ -93,7 +116,7 @@ if(WIN32)
             COMMAND_EXPAND_LISTS)
     endif()
     # libheif loads its codec DLLs (libde265, x265) indirectly: copy every vcpkg runtime DLL.
-    file(GLOB FR_VCPKG_DLLS "${CMAKE_SOURCE_DIR}/vcpkg_installed/x64-windows/bin/*.dll")
+    file(GLOB FR_VCPKG_DLLS "${FR_VCPKG_DIR}/bin/*.dll")
     if(FR_VCPKG_DLLS)
         add_custom_command(TARGET FastRoute POST_BUILD
             COMMAND ${CMAKE_COMMAND} -E copy_if_different ${FR_VCPKG_DLLS} "$<TARGET_FILE_DIR:FastRoute>")
@@ -123,6 +146,6 @@ if(FASTROUTE_BUILD_TESTS)
         target_compile_definitions(${_name} PRIVATE FR_TESTDATA_DIR="${CMAKE_SOURCE_DIR}/testdata")
         add_test(NAME ${_name} COMMAND ${_name})
         set_tests_properties(${_name} PROPERTIES ENVIRONMENT
-            "PATH=${_qt_bin_for_tests}\;${CMAKE_SOURCE_DIR}/vcpkg_installed/x64-windows/bin\;$ENV{PATH}")
+            "PATH=${_qt_bin_for_tests}\;${FR_VCPKG_DIR}/bin\;$ENV{PATH}")
     endforeach()
 endif()

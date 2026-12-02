@@ -17,8 +17,15 @@ See [docs/FEATURES.md](docs/FEATURES.md) for the full feature checklist.
 
 ## Building (Windows)
 
-Requirements: Visual Studio 2022 (MSVC, C++ workload), CMake ≥ 3.24, Ninja, Qt 6.8 (msvc2022_64,
-with the `qtpdf`, `qtimageformats` and `qtpositioning` modules).
+Requirements: CMake ≥ 3.24, Ninja, Qt 6.8.3 with the `qtpdf`, `qtimageformats` and
+`qtpositioning` modules, and one of these toolchains:
+
+* **MinGW (no Visual Studio needed):** the Qt `mingw_64` kit, the MinGW 13.1 toolchain from the
+  Qt installer (`Tools\mingw1310_64`), and a standalone vcpkg (`VCPKG_ROOT`, default `C:\vcpkg`).
+* **MSVC:** Visual Studio 2022 or its Build Tools (C++ workload) and the Qt `msvc2022_64` kit.
+
+The scripts use MinGW when `<QT_ROOT>\6.8.3\mingw_64` exists and MSVC otherwise. Set
+`FR_TOOLCHAIN=mingw` or `FR_TOOLCHAIN=msvc` to choose, and use a separate build dir per toolchain.
 
 ```bat
 :: one-time: native dependencies (libheif with the libde265 decoder, miniz) via vcpkg manifest mode
@@ -28,8 +35,7 @@ tools\build.cmd
 build\FastRoute.exe
 ```
 
-Qt is expected at `C:\Users\vikto\Qt\6.8.3\msvc2022_64`. Edit `tools\build.cmd` or pass
-`-DCMAKE_PREFIX_PATH=...` to CMake to use another location. Run the tests with
+Qt is expected under `QT_ROOT` (default `C:\Users\vikto\Qt`). Run the tests with
 `ctest --test-dir build --output-on-failure`.
 
 ## Layout
