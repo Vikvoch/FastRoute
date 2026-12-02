@@ -42,6 +42,7 @@ ICONS = {
     'info': '<circle cx="12" cy="12" r="9"/><path d="M12 11v5"/><path d="M12 8h.01"/>',
     'chevron-down': '<path d="M6 9l6 6 6-6"/>',
     'chevron-up': '<path d="M6 15l6-6 6 6"/>',
+    'chevron-right': '<path d="M9 6l6 6-6 6"/>',
     'range': '<rect x="3" y="8" width="18" height="8" rx="2"/><path d="M8 8v8M16 8v8"/>',
     'auto': '<path d="M4 20L15 9"/><path d="M14 3.5v3M12.5 5h3M19 9v3M17.5 10.5h3"/>',
     'line-width': '<path d="M4 6h16" stroke-width="1"/><path d="M4 12h16" stroke-width="2"/><path d="M4 18h16" stroke-width="3.5"/>',

@@ -10,6 +10,8 @@
     <file alias="icons/svg/chevron-down_on.svg">icons/svg/chevron-down_on.svg</file>
     <file alias="icons/svg/chevron-up.svg">icons/svg/chevron-up.svg</file>
     <file alias="icons/svg/chevron-up_on.svg">icons/svg/chevron-up_on.svg</file>
+    <file alias="icons/svg/chevron-right.svg">icons/svg/chevron-right.svg</file>
+    <file alias="icons/svg/chevron-right_on.svg">icons/svg/chevron-right_on.svg</file>
     <file alias="icons/svg/circle-time.svg">icons/svg/circle-time.svg</file>
     <file alias="icons/svg/circle-time_on.svg">icons/svg/circle-time_on.svg</file>
     <file alias="icons/svg/clock.svg">icons/svg/clock.svg</file>
