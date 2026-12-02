@@ -127,8 +127,12 @@ QTableView::item { border-bottom: 1px solid #F1F3F5; }
 QTableView::item:selected { background: #FFF1E8; color: #1B2A3A; }
 QListView#sessions::item { padding: 4px 8px; border-radius: 6px; }
 QListView#sessions::item:selected { background: #FFF1E8; color: #1B2A3A; }
-QTreeView#laps::item { padding: 2px 0px; }
-QTreeView#laps::branch { background: transparent; }
+QTreeView#laps { alternate-background-color: #F8F9FB; }
+QTreeView#laps::item { padding: 1px 6px; border-right: 1px solid #E6E9ED; border-bottom: 1px solid #E6E9ED; }
+QTreeView#laps::branch { border-bottom: 1px solid #E6E9ED; }
+QTreeView#laps QHeaderView::section {
+    background: #F3F5F7; border: none; border-right: 1px solid #E2E5EA; border-bottom: 1px solid #E2E5EA; padding: 4px 6px;
+}
 QTreeView#laps::branch:has-children:closed { image: url(:/icons/svg/chevron-right.svg); }
 QTreeView#laps::branch:has-children:open { image: url(:/icons/svg/chevron-down.svg); }
 QTreeView#laps::item:selected, QTreeView#laps::branch:selected { background: #FFF1E8; color: #1B2A3A; }

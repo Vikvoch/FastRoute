@@ -36,6 +36,11 @@ public:
     static QColor legacyDefaultMonochromeColor() { return QColor(255, 0, 0, 160); }
     static constexpr double LegacyDefaultMonochromeWidth = 3.0;
 
+    // FastRoute: the adjust-route line is opaque red unless the user picked a color. A color that QuickRoute
+    // derived automatically (the gradient's end color, or the legacy default) is replaced by it.
+    static QColor defaultMonochromeColor() { return QColor(255, 0, 0); }
+    void replaceAutomaticMonochromeColor();
+
     // FastRoute: deep copy and JSON persistence.
     RouteLineSettingsPtr copy() const;
     QJsonObject toJson() const;

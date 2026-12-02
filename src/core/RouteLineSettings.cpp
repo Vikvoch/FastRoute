@@ -1,6 +1,7 @@
 #include "core/RouteLineSettings.h"
 
 #include "core/ColorRange.h"
+#include "core/Gradient.h"
 #include "core/SettingsJson.h"
 
 #include <algorithm>
@@ -44,7 +45,15 @@ RouteLineSettingsPtr RouteLineSettings::fromJson(const QJsonObject& o) {
     s->setAlphaAdjustment(json::toDouble(o, "alphaAdjustment", 0.0));
     s->monochromeWidth_ = json::toDouble(o, "monochromeWidth", LegacyDefaultMonochromeWidth);
     s->monochromeColor_ = json::toColor(o.value("monochromeColor"), legacyDefaultMonochromeColor());
+    s->replaceAutomaticMonochromeColor();
     return s;
+}
+
+void RouteLineSettings::replaceAutomaticMonochromeColor() {
+    const auto same = [](const QColor& a, const QColor& b) { return a.rgba() == b.rgba(); };
+    const bool automatic = same(monochromeColor_, legacyDefaultMonochromeColor()) || monochromeColor_.alpha() == 0 ||
+                           (colorRange_ && colorRange_->gradient() && same(monochromeColor_, colorRange_->gradient()->getColor(1.0)));
+    if (automatic) monochromeColor_ = defaultMonochromeColor();
 }
 
 }  // namespace fr

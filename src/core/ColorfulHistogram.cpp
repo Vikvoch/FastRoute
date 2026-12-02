@@ -1,5 +1,7 @@
 #include "core/ColorfulHistogram.h"
 
+#include <cmath>
+
 #include "core/Foundation.h"
 
 #include "core/ColorRange.h"
@@ -16,7 +18,7 @@ namespace {
 QSizeF measure(const QFontMetricsF& fm, const QString& s) { return QSizeF(fm.horizontalAdvance(s), fm.height()); }
 void drawString(QPainter& g, const QString& s, const QPointF& p) { g.drawText(QRectF(p, QSizeF(100000, 10000)), Qt::AlignLeft | Qt::AlignTop, s); }
 // $"{v:P0}" (.NET Framework percent pattern "n %")
-QString percent0(double v) { return numeric::formatN(v * 100.0, 0) + QStringLiteral(" %"); }
+QString percent(double v, int decimals) { return numeric::formatN(v * 100.0, decimals) + QStringLiteral(" %"); }
 }  // namespace
 
 ColorfulHistogram::ColorfulHistogram()
@@ -44,6 +46,12 @@ void ColorfulHistogram::draw(QPainter& g, const QRectF& drawingRectangle) {
     double maxValue = std::min(1.0, 1.1 * maxCount / n);
     const numeric::DoubleScaleCreator yScale(0.0, maxValue, 5, true);
     maxValue = yScale.scaleEndValue();
+    int decimals = 0;
+    if (adaptiveYAxisDecimals_ && yScale.noOfMarkers() > 1) {
+        const double step = std::abs(yScale.markerValue(1) - yScale.markerValue(0)) * 100.0;
+        while (decimals < 2 && step * std::pow(10.0, decimals) < 0.999) decimals++;
+        if (decimals < 2 && std::abs(step * std::pow(10.0, decimals) - std::round(step * std::pow(10.0, decimals))) > 1e-6) decimals++;
+    }
     g.setFont(font_);
     const QFontMetricsF fm(font_, g.device());
     QSizeF xLabelSize(0, 0);
@@ -53,7 +61,7 @@ void ColorfulHistogram::draw(QPainter& g, const QRectF& drawingRectangle) {
     }
     QSizeF yLabelSize(0, 0);
     for (int k = 0; k < yScale.noOfMarkers(); k++) {
-        const QSizeF s = measure(fm, percent0(yScale.markerValue(k)));
+        const QSizeF s = measure(fm, percent(yScale.markerValue(k), decimals));
         yLabelSize = QSizeF(std::max(yLabelSize.width(), s.width()), std::max(yLabelSize.height(), s.height()));
     }
     const QSizeF sizeF3 = measure(fm, xAxisCaption_);
@@ -85,7 +93,7 @@ void ColorfulHistogram::draw(QPainter& g, const QRectF& drawingRectangle) {
     for (int m = 0; m < yScale.noOfMarkers(); m++) {
         const double v = yScale.markerValue(m);
         const int y = static_cast<int>(rect.bottom()) - static_cast<int>(static_cast<float>(v / maxValue) * static_cast<float>(rect.height()));
-        const QString text = percent0(v);
+        const QString text = percent(v, decimals);
         const QSizeF s = measure(fm, text);
         g.setPen(fontColor_);
         drawString(g, text, QPointF(rect.left() - s.width(), y - yLabelSize.height() / 2.0));

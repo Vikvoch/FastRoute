@@ -52,6 +52,9 @@ public:
     void setYAxisCaption(const QString& v) { yAxisCaption_ = v; }
     bool includeOutOfRangeValues() const { return includeOutOfRangeValues_; }
     void setIncludeOutOfRangeValues(bool v) { includeOutOfRangeValues_ = v; }
+    // FastRoute: when set, the y-axis percentages get just enough decimals (at most 2) to tell the labels apart.
+    // Off by default: exported images keep the original whole percents.
+    void setAdaptiveYAxisDecimals(bool v) { adaptiveYAxisDecimals_ = v; }
     const numeric::ScaleCreatorBasePtr& xAxisScaleCreator() const { return xAxisScaleCreator_; }
     void setXAxisScaleCreator(const numeric::ScaleCreatorBasePtr& v) { xAxisScaleCreator_ = v; }
     const numeric::NumericConverterPtr& xAxisNumericConverter() const { return xAxisNumericConverter_; }
@@ -89,6 +92,7 @@ private:
     QFont font_;
     QColor backColor_ = QColor(240, 240, 240);  // SystemColors.Control
     bool cumulative_ = false;
+    bool adaptiveYAxisDecimals_ = false;
 };
 
 }  // namespace fr

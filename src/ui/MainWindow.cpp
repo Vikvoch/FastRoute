@@ -4,6 +4,7 @@
 
 #include <QAbstractTableModel>
 #include <QApplication>
+#include <QStyledItemDelegate>
 #include <QBuffer>
 #include <QClipboard>
 #include <QCloseEvent>
@@ -221,6 +222,8 @@ class LapGridModel : public QAbstractItemModel {
 public:
     explicit LapGridModel(MainWindow* w) : QAbstractItemModel(w), w_(w) {}
     static constexpr quintptr kTopLevel = 0;  // internalId of lap rows; child rows store parent row + 1
+    static constexpr int kDetailNameRole = Qt::UserRole + 1;   // detail row: property name
+    static constexpr int kDetailValueRole = Qt::UserRole + 2;  // detail row: value with unit
     QModelIndex index(int row, int column, const QModelIndex& parent = {}) const override {
         if (row < 0 || column < 0 || column >= columns_) return {};
         if (!parent.isValid()) return row < rows_ ? createIndex(row, column, kTopLevel) : QModelIndex();
@@ -286,9 +289,15 @@ public:
     QVariant data(const QModelIndex& idx, int role) const override {
         if (!idx.isValid()) return {};
         if (idx.internalId() != kTopLevel) {
-            if (role == Qt::DisplayRole && idx.column() == 0) return detailText(static_cast<int>(idx.internalId() - 1), idx.row());
-            if (role == Qt::ForegroundRole) return theme::kMuted;
-            return {};
+            if (idx.column() != 0) return {};
+            const QString text = detailText(static_cast<int>(idx.internalId() - 1), idx.row());
+            const int colon = text.indexOf(QStringLiteral(": "));
+            switch (role) {
+                case Qt::DisplayRole: return text;
+                case kDetailNameRole: return colon < 0 ? QString() : text.left(colon);
+                case kDetailValueRole: return colon < 0 ? text : text.mid(colon + 2);
+                default: return {};
+            }
         }
         switch (role) {
             case Qt::DisplayRole:
@@ -327,6 +336,38 @@ private:
     int rows_ = 0;
     int columns_ = 0;
     std::vector<QString> headers_;
+};
+
+// Split times as a table: a detail row of an expanded lap shows the property name on the left and its value
+// right-aligned under the last column.
+class LapDetailDelegate : public QStyledItemDelegate {
+public:
+    using QStyledItemDelegate::QStyledItemDelegate;
+    void paint(QPainter* p, const QStyleOptionViewItem& option, const QModelIndex& idx) const override {
+        if (idx.internalId() == LapGridModel::kTopLevel) {
+            QStyledItemDelegate::paint(p, option, idx);
+            return;
+        }
+        QStyleOptionViewItem o = option;
+        initStyleOption(&o, idx);
+        o.text.clear();
+        const QWidget* w = option.widget;
+        QStyle* style = w ? w->style() : QApplication::style();
+        style->drawControl(QStyle::CE_ItemViewItem, &o, p, w);
+        const QRect r = option.rect.adjusted(6, 0, -6, 0);
+        const QString name = idx.data(LapGridModel::kDetailNameRole).toString();
+        const QString value = idx.data(LapGridModel::kDetailValueRole).toString();
+        const QFontMetrics fm(option.font);
+        const int valueWidth = fm.horizontalAdvance(value);
+        p->save();
+        p->setFont(option.font);
+        p->setPen(theme::kMuted);
+        p->drawText(QRect(r.left(), r.top(), std::max(0, r.width() - valueWidth - 12), r.height()), Qt::AlignLeft | Qt::AlignVCenter,
+                    fm.elidedText(name, Qt::ElideRight, std::max(0, r.width() - valueWidth - 12)));
+        p->setPen(theme::kInk);
+        p->drawText(r, Qt::AlignRight | Qt::AlignVCenter, value);
+        p->restore();
+    }
 };
 
 // -----------------------------------------------------------------------------------------------
@@ -453,6 +494,10 @@ protected:
             h.setHistogramBackColor(theme::kSurface);
             h.setBorderPen(QPen(theme::kBorder, 1.0));
             h.setGridPen(QPen(theme::kSubtle, 1.0));
+            // On screen, values outside the color range are left out: piled into the edge bins they set the scale
+            // and squash every other bar flat. Percentages stay relative to the whole lap.
+            h.setIncludeOutOfRangeValues(false);
+            h.setAdaptiveYAxisDecimals(true);
             h.draw(g, r);
         }
     }
@@ -617,13 +662,18 @@ void MainWindow::initializeComponent() {
                 menuViewBottomPanelVisible_, menuToolsOpenInGoogleEarth_, menuToolsOpenMultipleFilesInGoogleEarth_});
 
     // Drop-down menus of the header buttons.
+    // Each starts with the button's own command; recent documents follow the separator.
     recentDocumentsMenu_ = new QMenu(this);
+    recentDocumentsMenu_->addAction(menuFileOpen_);
+    recentDocumentsMenu_->addSeparator();
     auto* saveMenu = new QMenu(this);
+    saveMenu->addAction(menuFileSave_);
     saveMenu->addAction(menuFileSaveAs_);
     auto* googleEarthMenu = new QMenu(this);
+    googleEarthMenu->addAction(menuToolsOpenInGoogleEarth_);
     googleEarthMenu->addAction(menuToolsOpenMultipleFilesInGoogleEarth_);
+    // Settings: no QuickRoute help, the original is credited in the About box.
     auto* helpMenu = new QMenu(this);
-    helpMenu->addAction(menuHelpHelp_);
     helpMenu->addAction(menuSettingsLanguage_);
     helpMenu->addAction(menuHelpAbout_);
     helpMenu->addSeparator();
@@ -934,6 +984,8 @@ void MainWindow::initializeComponent() {
     laps_->setFrameShape(QFrame::NoFrame);
     laps_->setContextMenuPolicy(Qt::CustomContextMenu);
     laps_->setWordWrap(false);
+    laps_->setAlternatingRowColors(true);
+    laps_->setItemDelegate(new LapDetailDelegate(laps_));
     laps_->installEventFilter(this);
     lapLayout->addLayout(lapHeader);
     lapLayout->addWidget(laps_, 1);
@@ -1414,6 +1466,7 @@ void MainWindow::newDocument(const QString& routeFileName) {
         canvas_->setPreventRedraw(false);
         canvas_->init();
         canvas_->setCurrentMouseTool(Canvas::MouseTool::AdjustRoute);
+        fitMapAfterOpening();
         openingDocumentNow_ = false;
     } catch (const std::exception& e) {
         canvas_->setPreventRedraw(false);
@@ -1457,6 +1510,15 @@ void MainWindow::initColorRangeIntervals() {
             updateColorRangeInterval(attribute, cr->startValue(), cr->endValue(), true);
         }
     }
+}
+
+// FastRoute: a newly opened map is shown whole. Deferred so that a document opened at startup is fitted to the
+// laid-out window; small maps stay at 100 %.
+void MainWindow::fitMapAfterOpening() {
+    QTimer::singleShot(0, this, [this] {
+        if (!canvas_->document()) return;
+        canvas_->zoomToFit(1.0);
+    });
 }
 
 void MainWindow::openDocumentShowDialog() {
@@ -1505,6 +1567,11 @@ bool MainWindow::openDocumentWithFileName(const QString& fileNameIn, QuickRouteF
             QMessageBox::critical(this, Strings::Error_OpenDocument(), fr::format(Strings::UnrecognizedFileFormat(), fileName));
             return result;
         }
+        // FastRoute: adjust-route colors QuickRoute derived automatically become the opaque red default.
+        for (const auto& [a, rls] : document->settings()->defaultSessionSettings()->routeLineSettingsCollection())
+            rls->replaceAutomaticMonochromeColor();
+        for (const auto& session : *document->sessions())
+            for (const auto& [a, rls] : session->settings()->routeLineSettingsCollection()) rls->replaceAutomaticMonochromeColor();
         canvas_->setDocument(document);
         canvas_->setCurrentSession((*document->sessions())[0]);
         SessionCollection selected;
@@ -1525,6 +1592,7 @@ bool MainWindow::openDocumentWithFileName(const QString& fileNameIn, QuickRouteF
         canvas_->setPreventRedraw(false);
         canvas_->init();
         canvas_->setCurrentMouseTool(Canvas::MouseTool::Pointer);
+        fitMapAfterOpening();
         if (document->fileFormat() == QuickRouteFileFormat::Qrt || document->fileFormat() == QuickRouteFileFormat::Jpeg) {
             applicationSettings_->addRecentDocumentFileName(fileName, 10);
             updateRecentDocumentsListInMenu();
@@ -2257,11 +2325,12 @@ void MainWindow::calculateLapInfo() {
         headerFont.setPointSizeF(8.0);
         headerFont.setBold(true);
         const QFontMetrics fmHeader(headerFont);
+        constexpr int kCellPadding = 20;  // 2 x 6 px item padding (light.qss), the grid line and some air
         for (int c = 0; c < lapModel_->columnCount(); c++) {
             // FastRoute: the header text fits too (QuickRoute sized to the cells only).
-            int w = std::max(20, fmHeader.horizontalAdvance(lapModel_->headerData(c, Qt::Horizontal, Qt::DisplayRole).toString()) + 16);
+            int w = std::max(20, fmHeader.horizontalAdvance(lapModel_->headerData(c, Qt::Horizontal, Qt::DisplayRole).toString()) + kCellPadding);
             for (int r = 0; r < lapModel_->rowCount(); r++)
-                w = std::max(w, (r == lapModel_->rowCount() - 1 ? fmBold : fmNormal).horizontalAdvance(lapModel_->cellText(r, c)) + 16);
+                w = std::max(w, (r == lapModel_->rowCount() - 1 ? fmBold : fmNormal).horizontalAdvance(lapModel_->cellText(r, c)) + kCellPadding);
             if (c == 0) w += laps_->indentation();  // room for the expand arrow
             laps_->setColumnWidth(c, w);
         }
@@ -2430,7 +2499,7 @@ void MainWindow::showGradientEditor() {
             beginWork();
             const auto& rls = canvas_->currentSession()->settings()->routeLineSettingsCollection().at(selectedColorCodingAttribute());
             rls->colorRange()->setGradient(editor.currentGradient());
-            rls->setMonochromeColor(editor.currentGradient()->getColor(1.0));
+            // FastRoute: the adjust-route line keeps its own color (the original took the gradient's end color).
             updateUI();
             canvas_->drawMap(Canvas::Route | Canvas::Markers);
             createLapHistogram();
@@ -3023,7 +3092,6 @@ void MainWindow::updateRecentDocumentsListInMenu() {
     recentDocumentActions_.clear();
     const auto& names = applicationSettings_->recentDocumentFileNames();
     menuFileRecentDocumentsSeparator_->setVisible(!names.empty());
-    recentDocumentsMenu_->setEnabled(!names.empty());
     int n = 0;
     for (const QString& item : names) {
         n++;

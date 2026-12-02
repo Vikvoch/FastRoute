@@ -94,6 +94,7 @@ private:
     void initColorRangeIntervals();
     static std::vector<double> getAutoAdjustColorRangeIntervalPercentages(WaypointAttribute attribute);
     void openDocumentShowDialog();
+    void fitMapAfterOpening();
     bool openDocumentWithFileName(const QString& fileName, QuickRouteFileFormat fileFormat, bool querySaveDocument);
     void populateSessionList();
     void saveDocument();

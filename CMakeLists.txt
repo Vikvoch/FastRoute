@@ -70,6 +70,9 @@ target_link_libraries(fastroute_ui PUBLIC fastroute_core Qt6::Widgets)
 set(FR_APP_SOURCES src/app/main.cpp resources/fastroute.qrc)
 if(WIN32)
     list(APPEND FR_APP_SOURCES resources/fastroute.rc)
+    # The resource compiler's dependency scan misses the icons: recompile when they change.
+    set_source_files_properties(resources/fastroute.rc PROPERTIES OBJECT_DEPENDS
+        "${CMAKE_CURRENT_SOURCE_DIR}/resources/FastRoute.ico;${CMAKE_CURRENT_SOURCE_DIR}/resources/FastRouteDocument.ico")
 endif()
 qt_add_executable(FastRoute WIN32 ${FR_APP_SOURCES})
 target_link_libraries(FastRoute PRIVATE fastroute_ui)

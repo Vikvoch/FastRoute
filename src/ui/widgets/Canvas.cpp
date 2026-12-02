@@ -469,12 +469,12 @@ void Canvas::drawMarkers(QPainter& g) const {
     }
 }
 
-void Canvas::zoomToFit() {
+void Canvas::zoomToFit(double maxZoom) {
     if (!document_ || !document_->map() || document_->map()->image().isNull()) return;
     const QSize mapSize = document_->map()->image().size();
     const double fit = std::min(static_cast<double>(canvasPanel_->width()) / mapSize.width(),
                                 static_cast<double>(canvasPanel_->height()) / mapSize.height());
-    setZoom(fit);
+    setZoom(std::min(fit, maxZoom));
 }
 
 void Canvas::resizeCanvas() {

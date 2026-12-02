@@ -1,16 +1,13 @@
 #include "ui/dialogs/AboutBox.h"
 
 #include "core/Foundation.h"
-#include "core/Strings.h"
 
 #include <QCoreApplication>
-#include <QDesktopServices>
 #include <QGridLayout>
 #include <QHBoxLayout>
 #include <QIcon>
 #include <QLabel>
 #include <QPushButton>
-#include <QUrl>
 #include <QVBoxLayout>
 #include <QVersionNumber>
 
@@ -42,18 +39,6 @@ AboutBox::AboutBox(QWidget* parent) : QDialog(parent) {
 
     auto* versionLabel = new QLabel(fr::format(tr("Version {0}"), formattedVersion()), this);
     auto* developerLabel = new QLabel(tr("Based on QuickRoute by Mats Troeng"), this);
-    auto* translationLabel = new QLabel(tr("English translation by Mats Troeng and Boris Granovskiy"), this);
-    const QString url = fr::Strings::WebsiteUrl();
-    const QString website = tr("Website: www.matstroeng.se/quickroute");
-    // LinkArea starts at character 9 ("Website: " is plain text in the original).
-    const int colon = website.indexOf(QLatin1Char(':'));
-    const QString prefix = colon >= 0 ? website.left(colon + 1) + QLatin1Char(' ') : QString();
-    const QString linkText = website.mid(prefix.length());
-    auto* websiteLink = new QLabel(prefix.toHtmlEscaped() + QStringLiteral("<a href=\"%1\">%2</a>").arg(url.toHtmlEscaped(), linkText.toHtmlEscaped()), this);
-    websiteLink->setTextFormat(Qt::RichText);
-    websiteLink->setTextInteractionFlags(Qt::TextBrowserInteraction);
-    connect(websiteLink, &QLabel::linkActivated, this, [](const QString& link) { QDesktopServices::openUrl(QUrl(link)); });
-
     auto* closeButton = new QPushButton(tr("Close"), this);
     closeButton->setDefault(true);
     connect(closeButton, &QPushButton::clicked, this, &QDialog::reject);
@@ -64,8 +49,6 @@ AboutBox::AboutBox(QWidget* parent) : QDialog(parent) {
     texts->addWidget(quickRouteLabel);
     texts->addWidget(versionLabel);
     texts->addWidget(developerLabel);
-    texts->addWidget(translationLabel);
-    texts->addWidget(websiteLink);
     texts->addStretch();
     auto* buttons = new QHBoxLayout();
     buttons->addStretch();
