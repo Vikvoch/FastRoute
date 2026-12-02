@@ -60,7 +60,7 @@ namespace fr::ui {
 using namespace fr::importers;
 
 void showExceptionMessage(QWidget* parent, const QString& exceptionMessage, const QString& title) {
-    QMessageBox::critical(parent, title, exceptionMessage);
+    QMessageBox::critical(parent, title, exceptionMessage.isEmpty() ? Strings::RouteImportError_NoWaypoints() : exceptionMessage);
 }
 
 namespace {
@@ -676,7 +676,8 @@ QDialog::DialogCode CreateNewForm::import() {
         }
         unsetCursor();
         if (result->exception()) showExceptionMessage(this, exceptionMessageOf(result->exception()), Strings::InvalidRoute());
-        else QMessageBox::critical(this, Strings::InvalidRoute(), result->errorMessage());
+        else QMessageBox::critical(this, Strings::InvalidRoute(),
+                                   result->errorMessage().isEmpty() ? Strings::RouteImportError_NoWaypoints() : result->errorMessage());
         return QDialog::Rejected;
     }
 

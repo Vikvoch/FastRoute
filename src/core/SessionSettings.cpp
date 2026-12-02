@@ -28,7 +28,10 @@ RouteLineSettingsPtr createDefault(WaypointAttribute attribute, const Gradient::
     auto rls = std::make_shared<RouteLineSettings>(std::make_shared<ColorRange>(gradient, start, end), 3.0, maskColor, maskWidth,
                                                    true, 0.0);
     rls->colorRange()->gradient()->setName(toString(attribute));
-    rls->setMonochromeColor(rls->colorRange()->gradient()->getColor(1.0));
+    // FastRoute: the adjust-route line is fully opaque by default.
+    QColor monochrome = rls->colorRange()->gradient()->getColor(1.0);
+    monochrome.setAlpha(255);
+    rls->setMonochromeColor(monochrome);
     rls->setMonochromeWidth(rls->width() + 2.0 * rls->maskWidth());
     return rls;
 }

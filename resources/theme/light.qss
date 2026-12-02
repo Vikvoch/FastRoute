@@ -28,6 +28,10 @@ QToolButton:pressed { background: #E2E5EA; }
 QToolButton:checked { background: #FFF1E8; color: #B8480B; }
 QToolButton:disabled { background: transparent; }
 QToolButton::menu-indicator { image: none; width: 0px; }
+QToolButton[popupMode="1"] { padding-right: 16px; }
+QToolButton::menu-button { border: none; width: 14px; border-top-right-radius: 8px; border-bottom-right-radius: 8px; }
+QToolButton::menu-button:hover { background: #E2E5EA; }
+QToolButton::menu-arrow { image: url(:/icons/svg/chevron-down.svg); width: 10px; height: 10px; }
 
 QToolButton#exportButton {
     border: 1px solid #D5DAE0; padding: 6px 10px 6px 8px; font-weight: 600;
@@ -51,7 +55,7 @@ QMenu::icon { padding-left: 8px; }
 QMenu::separator { height: 1px; background: #E2E5EA; margin: 4px 6px; }
 
 /* ---- Cards --------------------------------------------------------------------------------- */
-QFrame#card { background: #FFFFFF; border: 1px solid #E2E5EA; border-radius: 12px; }
+QFrame#card { background: #FFFFFF; border: 1px solid #E2E5EA; border-radius: 6px; }
 QFrame#card QLabel { background: transparent; }
 QLabel#cardTitle { font-weight: 600; color: #1B2A3A; }
 QLabel#caption { color: #5B6673; }
@@ -62,14 +66,14 @@ QToolButton#cardHeader:hover { background: transparent; color: #B8480B; }
 QSplitter::handle { background: transparent; }
 QSplitter::handle:hover { background: #E2E5EA; border-radius: 3px; }
 
-/* ---- Map overlays -------------------------------------------------------------------------- */
-QFrame#hintPill { background: rgba(255, 255, 255, 240); border: 1px solid #E2E5EA; border-radius: 16px; }
-QFrame#hintPill QLabel { color: #34465A; background: transparent; }
-QFrame#hintPill QToolButton { padding: 2px; border-radius: 11px; }
-QFrame#zoomOverlay { background: #FFFFFF; border: 1px solid #E2E5EA; border-radius: 10px; }
-QFrame#zoomOverlay QToolButton { border-radius: 8px; padding: 5px; }
-QFrame#zoomOverlay QComboBox { border: none; background: transparent; min-height: 26px; padding: 0 2px; font-weight: 600; color: #34465A; }
-QFrame#zoomOverlay QComboBox QLineEdit { background: transparent; }
+/* ---- Zoom group in the header -------------------------------------------------------------- */
+QFrame#zoomGroup { background: #EEF0F3; border-radius: 9px; }
+QFrame#zoomGroup QToolButton { border-radius: 6px; padding: 5px; }
+QFrame#zoomGroup QToolButton:hover { background: #FFFFFF; }
+QFrame#zoomGroup QComboBox { border: none; background: transparent; min-height: 26px; padding: 0 2px; font-weight: 600; color: #34465A; }
+QFrame#zoomGroup QComboBox QLineEdit { background: transparent; }
+
+QMessageBox QLabel#qt_msgbox_label { min-width: 260px; }
 
 /* ---- Fields -------------------------------------------------------------------------------- */
 QLineEdit, QComboBox, QAbstractSpinBox, QDateTimeEdit {

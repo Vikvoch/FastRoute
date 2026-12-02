@@ -115,7 +115,6 @@ private:
     void undo();
     void redo();
     void changeStartTime();
-    void updateDynamicHelp();
     void addActionToUndoStack(const actions::IActionPtr& action);
     QIcon createRouteLineMaskColorImage(const QColor& maskColor) const;
     void calculateLapInfo();
@@ -200,7 +199,6 @@ private:
     void routeLineWidthChanged();
     void routeLineMaskWidthChanged();
     void setMouseTool(Canvas::MouseTool tool);
-    void layoutMapOverlays();
     void setRouteStyleExpanded(bool expanded);
 
     ApplicationSettingsPtr applicationSettings_;
@@ -215,11 +213,13 @@ private:
     QToolBar* viewBar_ = nullptr;
     QToolButton* exportButton_ = nullptr;
     QFrame* canvasContainer_ = nullptr;
-    QFrame* hintPill_ = nullptr;
-    QLabel* hintText_ = nullptr;
-    QToolButton* hintClose_ = nullptr;
-    bool hintDismissed_ = false;
-    QFrame* zoomOverlay_ = nullptr;
+    QMenu* recentDocumentsMenu_ = nullptr;
+    QFrame* zoomGroup_ = nullptr;
+    QAction* lapHistogramVisible_ = nullptr;
+    QToolButton* lapColumnsButton_ = nullptr;
+    QToolButton* monochromeColorButton_ = nullptr;
+    std::vector<QWidget*> colorCodingOnlyWidgets_;
+    static constexpr int kDefaultGraphHeight = 120;
     QToolButton* zoomInButton_ = nullptr;
     QToolButton* zoomOutButton_ = nullptr;
     QToolButton* zoomFitButton_ = nullptr;

@@ -292,6 +292,8 @@ QJsonObject ApplicationSettings::toJson() const {
     o["rightPanelVisible"] = rightPanelVisible_;
     o["bottomPanelVisible"] = bottomPanelVisible_;
     o["panelSettingsUpdated"] = panelSettingsUpdated_;
+    o["lapHistogramVisible"] = lapHistogramVisible_;
+    o["allLapColumnsVisible"] = allLapColumnsVisible_;
     o["exportImagePercentualImageSize"] = exportImagePercentualImageSize_;
     o["exportImageQuality"] = exportImageQuality_;
     QJsonArray persons;
@@ -337,6 +339,8 @@ ApplicationSettingsPtr ApplicationSettings::fromJson(const QJsonObject& o) {
     s->rightPanelVisible_ = json::toBool(o, "rightPanelVisible", true);
     s->bottomPanelVisible_ = json::toBool(o, "bottomPanelVisible", true);
     s->panelSettingsUpdated_ = json::toBool(o, "panelSettingsUpdated", true);
+    s->lapHistogramVisible_ = json::toBool(o, "lapHistogramVisible", false);
+    s->allLapColumnsVisible_ = json::toBool(o, "allLapColumnsVisible", false);
     s->exportImagePercentualImageSize_ = json::toDouble(o, "exportImagePercentualImageSize", 1.0);
     s->exportImageQuality_ = json::toDouble(o, "exportImageQuality", 0.8);
     for (const QJsonValue& v : o.value("recentPersons").toArray()) {

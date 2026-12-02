@@ -301,12 +301,12 @@ InfoChipText splitNameAndValue(const QString& format, const QString& value) {
 class MomentaneousInfoPanel : public QWidget {
 public:
     explicit MomentaneousInfoPanel(MainWindow* w) : QWidget(w), w_(w) {
-        setContentsMargins(14, 6, 14, 6);
+        setContentsMargins(8, 3, 8, 3);
         setContextMenuPolicy(Qt::CustomContextMenu);
         setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Maximum);
     }
     OptPL pl;
-    int desiredHeight = 36;
+    int desiredHeight = 26;
     void setDesiredHeight(int h) {
         if (h == desiredHeight) return;
         desiredHeight = h;
@@ -314,8 +314,8 @@ public:
     }
     QSize sizeHint() const override { return QSize(100, desiredHeight); }
     QSize minimumSizeHint() const override { return QSize(0, 1); }
-    static constexpr int padL = 10, padT = 4, padR = 10, padB = 4;  // chip padding
-    static constexpr int gap = 6;                                    // between chips
+    static constexpr int padL = 8, padT = 2, padR = 8, padB = 2;  // chip padding
+    static constexpr int gap = 4;                                  // between chips
     static constexpr int nameValueGap = 5;
     QFont valueFont() const {
         QFont f = font();
@@ -464,31 +464,26 @@ void MainWindow::initializeComponent() {
     setWindowIcon(QIcon(":/FastRoute.ico"));
     setAcceptDrops(true);
 
-    // ---- Header bar: logo, menus, file actions, tools and view toggles in one row (replaces the
-    // menu bar and the two QuickRoute tool strips).
+    // ---- Header bar: logo, file actions, tools, zoom and view toggles in one row. FastRoute has no text
+    // menus: every menu command is reachable from a button or a button's drop-down.
     header_ = new QWidget(this);
     header_->setObjectName("header");
     header_->setAttribute(Qt::WA_StyledBackground, true);
     auto* headerLayout = new QHBoxLayout(header_);
-    headerLayout->setContentsMargins(14, 8, 14, 8);
-    headerLayout->setSpacing(10);
+    headerLayout->setContentsMargins(10, 4, 10, 4);
+    headerLayout->setSpacing(8);
     auto* logo = new QLabel(header_);
     logo->setObjectName("logo");
-    logo->setPixmap(QIcon(":/logo/mark.svg").pixmap(QSize(28, 28), qApp->devicePixelRatio()));
+    logo->setPixmap(QIcon(":/logo/mark.svg").pixmap(QSize(26, 26), qApp->devicePixelRatio()));
     auto* wordmark = new QLabel(QStringLiteral("FastRoute"), header_);
     wordmark->setObjectName("wordmark");
     headerLayout->addWidget(logo);
     headerLayout->addWidget(wordmark);
+    headerLayout->addSpacing(6);
+    // The menus are kept (their actions carry the shortcuts and texts) but are not shown as a menu bar.
     menuBar_ = new QMenuBar(header_);
-    menuBar_->setObjectName("headerMenu");
     menuBar_->setNativeMenuBar(false);
-    headerLayout->addWidget(menuBar_);
-    const auto divider = [this] {
-        auto* d = new QFrame(header_);
-        d->setObjectName("headerDivider");
-        return d;
-    };
-    headerLayout->addWidget(divider());
+    menuBar_->hide();
 
     // ---- Menus
     menuFile_ = menuBar_->addMenu(QString());
@@ -568,7 +563,31 @@ void MainWindow::initializeComponent() {
     menuHelp_->addSeparator();
     menuHelp_->addAction(menuHelpAbout_);
 
-    // ---- File actions, Export and Undo/Redo
+    // Without a visible menu bar the menu actions must belong to the window for their shortcuts to work.
+    addActions({menuFileNew_, menuFileOpen_, menuFileSave_, menuFileSaveAs_, menuFileExportImage_, menuFileExportGPX_, menuFileExportKMZ_,
+                menuFileExportRouteData_, menuEditUndo_, menuEditRedo_, menuViewFullScreen_, menuViewRightPanelVisible_,
+                menuViewBottomPanelVisible_, menuToolsOpenInGoogleEarth_, menuToolsOpenMultipleFilesInGoogleEarth_});
+
+    // Drop-down menus of the header buttons.
+    recentDocumentsMenu_ = new QMenu(this);
+    auto* saveMenu = new QMenu(this);
+    saveMenu->addAction(menuFileSaveAs_);
+    auto* googleEarthMenu = new QMenu(this);
+    googleEarthMenu->addAction(menuToolsOpenMultipleFilesInGoogleEarth_);
+    auto* helpMenu = new QMenu(this);
+    helpMenu->addAction(menuHelpHelp_);
+    helpMenu->addAction(menuSettingsLanguage_);
+    helpMenu->addAction(menuHelpAbout_);
+    helpMenu->addSeparator();
+    helpMenu->addAction(menuFileExit_);
+    const auto attachMenu = [](QToolBar* bar, QAction* action, QMenu* menu) {
+        if (auto* b = qobject_cast<QToolButton*>(bar->widgetForAction(action))) {
+            b->setMenu(menu);
+            b->setPopupMode(QToolButton::MenuButtonPopup);
+        }
+    };
+
+    // ---- File actions, Export, Undo/Redo and start time
     const QSize headerIconSize(20, 20);
     toolStrip_ = new QToolBar(header_);
     toolStrip_->setObjectName("toolStrip");
@@ -579,6 +598,8 @@ void MainWindow::initializeComponent() {
     toolStripUndo_ = makeAction("toolStripUndo");
     toolStripRedo_ = makeAction("toolStripRedo");
     toolStrip_->addActions({toolStripNew_, toolStripOpen_, toolStripSave_});
+    attachMenu(toolStrip_, toolStripOpen_, recentDocumentsMenu_);
+    attachMenu(toolStrip_, toolStripSave_, saveMenu);
     exportButton_ = new QToolButton(toolStrip_);
     exportButton_->setObjectName("exportButton");
     exportButton_->setIcon(theme::icon("export"));
@@ -588,10 +609,10 @@ void MainWindow::initializeComponent() {
     exportButton_->setMenu(menuFileExport_);
     toolStrip_->addWidget(exportButton_);
     toolStrip_->addSeparator();
-    toolStrip_->addActions({toolStripUndo_, toolStripRedo_});
+    toolStrip_->addActions({toolStripUndo_, toolStripRedo_, menuEditChangeStartTime_});
     headerLayout->addWidget(toolStrip_);
 
-    // ---- Map tools as one segmented group
+    // ---- Map tools as one segmented group (the zoom tools are replaced by the zoom buttons)
     toolGroup_ = new QToolBar(header_);
     toolGroup_->setObjectName("segmented");
     toolGroup_->setIconSize(headerIconSize);
@@ -602,9 +623,36 @@ void MainWindow::initializeComponent() {
     toolStripToolCut_ = makeAction("toolStripToolCut", true);
     toolStripToolZoomIn_ = makeAction("toolStripToolZoomIn", true);
     toolStripToolZoomOut_ = makeAction("toolStripToolZoomOut", true);
-    toolGroup_->addActions({toolStripToolPointer_, toolStripToolAdjustRoute_, toolStripToolLap_, toolStripToolCut_, toolStripToolZoomIn_,
-                            toolStripToolZoomOut_});
+    toolGroup_->addActions({toolStripToolPointer_, toolStripToolAdjustRoute_, toolStripToolLap_, toolStripToolCut_});
     headerLayout->addWidget(toolGroup_);
+
+    // ---- Zoom
+    zoomGroup_ = new QFrame(header_);
+    zoomGroup_->setObjectName("zoomGroup");
+    zoomGroup_->setAttribute(Qt::WA_StyledBackground, true);
+    auto* zoomLayout = new QHBoxLayout(zoomGroup_);
+    zoomLayout->setContentsMargins(3, 3, 3, 3);
+    zoomLayout->setSpacing(2);
+    const auto zoomButton = [this](const QString& icon) {
+        auto* b = new QToolButton(zoomGroup_);
+        b->setIcon(theme::icon(icon));
+        b->setIconSize(QSize(18, 18));
+        return b;
+    };
+    zoomOutButton_ = zoomButton("minus");
+    toolStripZoom_ = new QComboBox(zoomGroup_);
+    toolStripZoom_->setEditable(true);
+    toolStripZoom_->addItems({"50 %", "75 %", "100 %", "125 %", "150 %", "200 %"});
+    toolStripZoom_->setFixedWidth(82);
+    toolStripZoom_->lineEdit()->setAlignment(Qt::AlignCenter);
+    toolStripZoom_->installEventFilter(this);
+    zoomInButton_ = zoomButton("plus");
+    zoomFitButton_ = zoomButton("fit");
+    zoomLayout->addWidget(zoomOutButton_);
+    zoomLayout->addWidget(toolStripZoom_);
+    zoomLayout->addWidget(zoomInButton_);
+    zoomLayout->addWidget(zoomFitButton_);
+    headerLayout->addWidget(zoomGroup_);
     headerLayout->addStretch(1);
 
     // ---- Google Earth, panel toggles, full screen and help
@@ -613,20 +661,25 @@ void MainWindow::initializeComponent() {
     viewBar_->setIconSize(headerIconSize);
     toolStripOpenInGoogleEarth_ = makeAction("toolStripOpenInGoogleEarth");
     viewBar_->addAction(toolStripOpenInGoogleEarth_);
+    attachMenu(viewBar_, toolStripOpenInGoogleEarth_, googleEarthMenu);
     tstSeparator4_ = viewBar_->addSeparator();
     toolStripFullScreen_ = makeAction("toolStripFullScreen", true);
     toolStripRightPanelVisible_ = makeAction("toolStripRightPanelVisible", true);
     toolStripRightPanelVisible_->setChecked(true);
     toolStripBottomPanelVisible_ = makeAction("toolStripBottomPanelVisible", true);
     toolStripBottomPanelVisible_->setChecked(true);
-    viewBar_->addActions({toolStripRightPanelVisible_, toolStripBottomPanelVisible_, toolStripFullScreen_});
+    lapHistogramVisible_ = new QAction(theme::icon("histogram"), QString(), this);
+    lapHistogramVisible_->setCheckable(true);
+    lapHistogramVisible_->setChecked(applicationSettings_->lapHistogramVisible());
+    viewBar_->addActions({toolStripRightPanelVisible_, lapHistogramVisible_, toolStripBottomPanelVisible_, toolStripFullScreen_});
     tstToolsSeparator_ = viewBar_->addSeparator();
     toolStripHelp_ = makeAction("toolStripHelp");
     viewBar_->addAction(toolStripHelp_);
+    attachMenu(viewBar_, toolStripHelp_, helpMenu);
     headerLayout->addWidget(viewBar_);
     setMenuWidget(header_);
 
-    // ---- Route style (the QuickRoute route appearance tool strip, now a card in the right panel)
+    // ---- Route style controls (the QuickRoute route appearance tool strip)
     colorCodingAttributes_ = new QComboBox(this);
     colorCodingAttributes_->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
     colorCodingAttributes_->setMinimumContentsLength(8);
@@ -642,7 +695,7 @@ void MainWindow::initializeComponent() {
     colorRangeIntervalButton_ = makeAction("colorRangeIntervalButton");
     toolStripAutoAdjustColorRangeInterval_ = makeAction("toolStripAutoAdjustColorRangeInterval", true);
     gradientAlphaAdjustment_ = new QSlider(Qt::Horizontal, this);
-    gradientAlphaAdjustment_->setMinimumWidth(80);
+    gradientAlphaAdjustment_->setMinimumWidth(70);
     gradientAlphaAdjustment_->installEventFilter(this);
     const auto caption = [this] {
         auto* l = new QLabel(this);
@@ -652,6 +705,7 @@ void MainWindow::initializeComponent() {
     routeLineWidthLabel_ = caption();
     routeLineWidth_ = new QDoubleSpinBox(this);
     routeLineWidth_->setRange(0, 100);
+    routeLineWidth_->setFixedWidth(72);
     routeLineMaskVisible_ = makeAction("routeLineMaskVisible", true);
     routeLineMaskWidth_ = new QDoubleSpinBox(this);
     routeLineMaskWidth_->setRange(0, 100);
@@ -663,8 +717,10 @@ void MainWindow::initializeComponent() {
     secondaryColorCodingAttributes_->setMinimumContentsLength(8);
     smoothingIntervalLengthLabel_ = caption();
     smoothingIntervalLength_ = new QLineEdit(this);
+    smoothingIntervalLength_->setFixedWidth(72);
     circleTimeRadiusLabel_ = caption();
     circleTimeRadius_ = new QLineEdit(this);
+    circleTimeRadius_->setFixedWidth(72);
     colorCodingAttributesLabel_ = caption();
     gradientAlphaAdjustmentLabel_ = caption();
     for (QLineEdit* e : {colorRangeStartValue_, colorRangeEndValue_, smoothingIntervalLength_, circleTimeRadius_}) e->installEventFilter(this);
@@ -677,6 +733,7 @@ void MainWindow::initializeComponent() {
     };
 
     // ---- Content
+    constexpr int kGap = 6;  // space between cards and around the content
     auto* central = new QWidget(this);
     central->setObjectName("central");
     auto* centralLayout = new QVBoxLayout(central);
@@ -684,12 +741,12 @@ void MainWindow::initializeComponent() {
     centralLayout->setSpacing(0);
     auto* content = new QWidget(central);
     auto* contentLayout = new QVBoxLayout(content);
-    contentLayout->setContentsMargins(12, 12, 12, 12);
+    contentLayout->setContentsMargins(kGap, kGap, kGap, kGap);
     contentLayout->setSpacing(0);
     verticalSplitter_ = new QSplitter(Qt::Vertical, content);
-    verticalSplitter_->setHandleWidth(12);
+    verticalSplitter_->setHandleWidth(kGap);
     horizontalSplitter_ = new QSplitter(Qt::Horizontal, verticalSplitter_);
-    horizontalSplitter_->setHandleWidth(12);
+    horizontalSplitter_->setHandleWidth(kGap);
     const auto makeCard = [](QWidget* parent) {
         auto* f = new QFrame(parent);
         f->setObjectName("card");
@@ -702,7 +759,7 @@ void MainWindow::initializeComponent() {
         return l;
     };
 
-    // Map card with floating overlays.
+    // Map card.
     canvasContainer_ = makeCard(horizontalSplitter_);
     auto* canvasLayout = new QVBoxLayout(canvasContainer_);
     canvasLayout->setContentsMargins(1, 1, 1, 1);
@@ -715,61 +772,17 @@ void MainWindow::initializeComponent() {
     canvas_->setColorCodingAttribute(WaypointAttribute::Pace);
     canvasLayout->addWidget(canvas_, 1);
     canvas_->installEventFilter(this);
-    canvasContainer_->installEventFilter(this);
-
-    hintPill_ = new QFrame(canvasContainer_);
-    hintPill_->setObjectName("hintPill");
-    hintPill_->setAttribute(Qt::WA_StyledBackground, true);
-    auto* hintLayout = new QHBoxLayout(hintPill_);
-    hintLayout->setContentsMargins(10, 5, 5, 5);
-    hintLayout->setSpacing(8);
-    auto* hintIcon = new QLabel(hintPill_);
-    hintIcon->setPixmap(theme::icon("info").pixmap(QSize(16, 16), qApp->devicePixelRatio()));
-    hintText_ = new QLabel(hintPill_);
-    hintText_->setWordWrap(true);
-    hintClose_ = new QToolButton(hintPill_);
-    hintClose_->setIcon(theme::icon("close"));
-    hintClose_->setIconSize(QSize(14, 14));
-    hintLayout->addWidget(hintIcon, 0, Qt::AlignTop);
-    hintLayout->addWidget(hintText_, 1);
-    hintLayout->addWidget(hintClose_, 0, Qt::AlignTop);
-
-    zoomOverlay_ = new QFrame(canvasContainer_);
-    zoomOverlay_->setObjectName("zoomOverlay");
-    zoomOverlay_->setAttribute(Qt::WA_StyledBackground, true);
-    auto* zoomLayout = new QHBoxLayout(zoomOverlay_);
-    zoomLayout->setContentsMargins(3, 3, 3, 3);
-    zoomLayout->setSpacing(0);
-    const auto overlayButton = [this](const QString& icon) {
-        auto* b = new QToolButton(zoomOverlay_);
-        b->setIcon(theme::icon(icon));
-        b->setIconSize(QSize(18, 18));
-        return b;
-    };
-    zoomOutButton_ = overlayButton("minus");
-    toolStripZoom_ = new QComboBox(zoomOverlay_);
-    toolStripZoom_->setEditable(true);
-    toolStripZoom_->addItems({"50 %", "75 %", "100 %", "125 %", "150 %", "200 %"});
-    toolStripZoom_->setFixedWidth(82);
-    toolStripZoom_->lineEdit()->setAlignment(Qt::AlignCenter);
-    toolStripZoom_->installEventFilter(this);
-    zoomInButton_ = overlayButton("plus");
-    zoomFitButton_ = overlayButton("fit");
-    zoomLayout->addWidget(zoomOutButton_);
-    zoomLayout->addWidget(toolStripZoom_);
-    zoomLayout->addWidget(zoomInButton_);
-    zoomLayout->addWidget(zoomFitButton_);
 
     // Right panel: route style card above a splitter with sessions, split times and the histogram.
     rightPanel_ = new QWidget(horizontalSplitter_);
     auto* rightLayout = new QVBoxLayout(rightPanel_);
     rightLayout->setContentsMargins(0, 0, 0, 0);
-    rightLayout->setSpacing(12);
+    rightLayout->setSpacing(kGap);
 
     routeStyleCard_ = makeCard(rightPanel_);
     auto* styleLayout = new QVBoxLayout(routeStyleCard_);
-    styleLayout->setContentsMargins(14, 10, 14, 12);
-    styleLayout->setSpacing(10);
+    styleLayout->setContentsMargins(10, 4, 8, 8);
+    styleLayout->setSpacing(6);
     routeStyleToggle_ = new QToolButton(routeStyleCard_);
     routeStyleToggle_->setObjectName("cardHeader");
     routeStyleToggle_->setIcon(theme::icon("range"));
@@ -785,58 +798,52 @@ void MainWindow::initializeComponent() {
     styleHeader->addWidget(routeStyleChevron_);
     styleLayout->addLayout(styleHeader);
     routeStyleBody_ = new QWidget(routeStyleCard_);
-    auto* body = new QGridLayout(routeStyleBody_);
+    auto* body = new QVBoxLayout(routeStyleBody_);
     body->setContentsMargins(0, 0, 0, 0);
-    body->setHorizontalSpacing(10);
-    body->setVerticalSpacing(8);
-    body->setColumnStretch(1, 1);
-    body->setColumnStretch(3, 1);
-    int row = 0;
-    body->addWidget(colorCodingAttributesLabel_, row, 0);
-    body->addWidget(colorCodingAttributes_, row++, 1, 1, 3);
-    body->addWidget(colorRangeIntervalSlider_, row++, 0, 1, 4);
+    body->setSpacing(6);
+    // Each row is its own widget so rows can be hidden without leaving gaps. Rows and controls that only
+    // apply to the color-coded route line are hidden while the Adjust route tool (monochrome line) is active.
+    const auto row = [this, body](std::initializer_list<QWidget*> widgets, bool colorCodingOnly) {
+        auto* w = new QWidget(routeStyleBody_);
+        auto* l = new QHBoxLayout(w);
+        l->setContentsMargins(0, 0, 0, 0);
+        l->setSpacing(6);
+        for (QWidget* x : widgets) {
+            if (x) l->addWidget(x);
+            else l->addStretch(1);
+        }
+        body->addWidget(w);
+        if (colorCodingOnly) colorCodingOnlyWidgets_.push_back(w);
+        return w;
+    };
+    for (QLabel* l : {colorCodingAttributesLabel_, routeLineWidthLabel_, smoothingIntervalLengthLabel_, secondaryColorCodingAttributeLabel_})
+        l->setFixedWidth(72);
+    row({colorCodingAttributesLabel_, colorCodingAttributes_}, true);
+    row({colorRangeIntervalSlider_}, true);
     {
-        auto* rangeRow = new QHBoxLayout();
-        rangeRow->setSpacing(6);
         auto* dash = new QLabel(QStringLiteral("–"), routeStyleBody_);
         dash->setObjectName("caption");
-        rangeRow->addWidget(colorRangeStartValue_);
-        rangeRow->addWidget(dash);
-        rangeRow->addWidget(colorRangeEndValue_);
-        rangeRow->addStretch(1);
-        rangeRow->addWidget(actionButton(colorRangeIntervalButton_, false));
-        rangeRow->addWidget(actionButton(toolStripAutoAdjustColorRangeInterval_, true));
-        body->addLayout(rangeRow, row++, 0, 1, 4);
+        row({colorRangeStartValue_, dash, colorRangeEndValue_, nullptr, actionButton(colorRangeIntervalButton_, false),
+             actionButton(toolStripAutoAdjustColorRangeInterval_, true)},
+            true);
     }
-    body->addWidget(routeLineWidthLabel_, row, 0);
-    body->addWidget(routeLineWidth_, row, 1);
-    body->addWidget(gradientAlphaAdjustmentLabel_, row, 2);
-    body->addWidget(gradientAlphaAdjustment_, row++, 3);
-    body->addWidget(smoothingIntervalLengthLabel_, row, 0);
-    body->addWidget(smoothingIntervalLength_, row, 1);
-    body->addWidget(circleTimeRadiusLabel_, row, 2);
-    body->addWidget(circleTimeRadius_, row++, 3);
-    {
-        auto* maskRow = new QHBoxLayout();
-        maskRow->setSpacing(6);
-        maskRow->addWidget(actionButton(routeLineMaskVisible_, true));
-        maskRow->addStretch(1);
-        maskRow->addWidget(routeLineMaskWidth_);
-        maskRow->addWidget(actionButton(routeLineMaskColorButton_, false));
-        body->addLayout(maskRow, row++, 0, 1, 4);
-    }
-    body->addWidget(secondaryColorCodingAttributeLabel_, row, 0);
-    body->addWidget(secondaryColorCodingAttributes_, row++, 1, 1, 3);
+    monochromeColorButton_ = actionButton(routeLineMaskColorButton_, false);
+    row({routeLineWidthLabel_, routeLineWidth_, nullptr, gradientAlphaAdjustmentLabel_, gradientAlphaAdjustment_, monochromeColorButton_}, false);
+    colorCodingOnlyWidgets_.push_back(gradientAlphaAdjustmentLabel_);
+    colorCodingOnlyWidgets_.push_back(gradientAlphaAdjustment_);
+    row({smoothingIntervalLengthLabel_, smoothingIntervalLength_, nullptr, circleTimeRadiusLabel_, circleTimeRadius_}, true);
+    row({actionButton(routeLineMaskVisible_, true), nullptr, routeLineMaskWidth_, actionButton(routeLineMaskColorButton_, false)}, true);
+    row({secondaryColorCodingAttributeLabel_, secondaryColorCodingAttributes_}, true);
     styleLayout->addWidget(routeStyleBody_);
     rightLayout->addWidget(routeStyleCard_);
 
     rightSplitter_ = new QSplitter(Qt::Vertical, rightPanel_);
-    rightSplitter_->setHandleWidth(12);
+    rightSplitter_->setHandleWidth(kGap);
     rightLayout->addWidget(rightSplitter_, 1);
     sessionPanel_ = makeCard(rightSplitter_);
     auto* sessionLayout = new QVBoxLayout(sessionPanel_);
-    sessionLayout->setContentsMargins(14, 10, 8, 8);
-    sessionLayout->setSpacing(6);
+    sessionLayout->setContentsMargins(10, 6, 6, 6);
+    sessionLayout->setSpacing(4);
     sessionsLabel_ = cardTitle(sessionPanel_);
     sessions_ = new QListWidget(sessionPanel_);
     sessions_->setObjectName("sessions");
@@ -846,10 +853,19 @@ void MainWindow::initializeComponent() {
     sessionLayout->addWidget(sessions_, 1);
     lapGridPanel_ = makeCard(rightSplitter_);
     auto* lapLayout = new QVBoxLayout(lapGridPanel_);
-    lapLayout->setContentsMargins(6, 10, 6, 6);
-    lapLayout->setSpacing(6);
+    lapLayout->setContentsMargins(4, 2, 4, 4);
+    lapLayout->setSpacing(2);
     lapsLabel_ = cardTitle(lapGridPanel_);
-    lapsLabel_->setContentsMargins(8, 0, 8, 0);
+    lapsLabel_->setContentsMargins(6, 0, 0, 0);
+    lapColumnsButton_ = new QToolButton(lapGridPanel_);
+    lapColumnsButton_->setCheckable(true);
+    lapColumnsButton_->setChecked(applicationSettings_->allLapColumnsVisible());
+    lapColumnsButton_->setIcon(theme::icon("columns"));
+    lapColumnsButton_->setIconSize(QSize(18, 18));
+    auto* lapHeader = new QHBoxLayout();
+    lapHeader->addWidget(lapsLabel_);
+    lapHeader->addStretch(1);
+    lapHeader->addWidget(lapColumnsButton_);
     laps_ = new QTableView(lapGridPanel_);
     lapModel_ = new LapGridModel(this);
     laps_->setModel(lapModel_);
@@ -859,7 +875,7 @@ void MainWindow::initializeComponent() {
     laps_->setShowGrid(false);
     laps_->verticalHeader()->setVisible(false);
     laps_->verticalHeader()->setSectionResizeMode(QHeaderView::Fixed);
-    laps_->verticalHeader()->setDefaultSectionSize(fontMetrics().height() + 10);
+    laps_->verticalHeader()->setDefaultSectionSize(fontMetrics().height() + 8);
     laps_->horizontalHeader()->setSectionsClickable(true);
     laps_->horizontalHeader()->setHighlightSections(false);
     laps_->horizontalHeader()->setDefaultAlignment(Qt::AlignLeft | Qt::AlignVCenter);
@@ -867,12 +883,12 @@ void MainWindow::initializeComponent() {
     laps_->setContextMenuPolicy(Qt::CustomContextMenu);
     laps_->setWordWrap(false);
     laps_->installEventFilter(this);
-    lapLayout->addWidget(lapsLabel_);
+    lapLayout->addLayout(lapHeader);
     lapLayout->addWidget(laps_, 1);
     lapHistogramContainerPanel_ = makeCard(rightSplitter_);
     auto* histLayout = new QVBoxLayout(lapHistogramContainerPanel_);
-    histLayout->setContentsMargins(14, 8, 8, 8);
-    histLayout->setSpacing(4);
+    histLayout->setContentsMargins(10, 2, 4, 4);
+    histLayout->setSpacing(2);
     lapHistogramPanel_ = new LapHistogramPanel(this);
     lapHistogramToolstrip_ = new QToolBar(lapHistogramContainerPanel_);
     lapHistogramToolstrip_->setIconSize(QSize(18, 18));
@@ -897,13 +913,13 @@ void MainWindow::initializeComponent() {
     rightSplitter_->setStretchFactor(0, 0);
     rightSplitter_->setStretchFactor(1, 1);
     rightSplitter_->setStretchFactor(2, 0);
-    rightSplitter_->setSizes({90, 300, 180});
+    rightSplitter_->setSizes({80, 300, 170});
     for (int i = 0; i < 3; i++) rightSplitter_->setCollapsible(i, false);
 
     // Line graph card.
     bottomPanel_ = makeCard(verticalSplitter_);
     auto* bottomLayout = new QVBoxLayout(bottomPanel_);
-    bottomLayout->setContentsMargins(8, 8, 8, 8);
+    bottomLayout->setContentsMargins(4, 4, 4, 4);
     lineGraph_ = new LineGraphControl(bottomPanel_);
     {
         auto graph = std::make_shared<LineGraph>();
@@ -928,7 +944,7 @@ void MainWindow::initializeComponent() {
     verticalSplitter_->addWidget(bottomPanel_);
     verticalSplitter_->setStretchFactor(0, 1);
     verticalSplitter_->setStretchFactor(1, 0);
-    verticalSplitter_->setSizes({400, 160});
+    verticalSplitter_->setSizes({480, kDefaultGraphHeight});
     verticalSplitter_->setCollapsible(0, false);
     verticalSplitter_->setCollapsible(1, false);
     horizontalSplitter_->setCollapsible(0, false);
@@ -1030,9 +1046,15 @@ void MainWindow::initializeComponent() {
     connect(zoomInButton_, &QToolButton::clicked, this, [this] { canvas_->setZoom(canvas_->zoom() * 4.0 / 3.0); });
     connect(zoomOutButton_, &QToolButton::clicked, this, [this] { canvas_->setZoom(canvas_->zoom() * 0.75); });
     connect(zoomFitButton_, &QToolButton::clicked, this, [this] { canvas_->zoomToFit(); });
-    connect(hintClose_, &QToolButton::clicked, this, [this] {
-        hintDismissed_ = true;
-        hintPill_->hide();
+    connect(lapHistogramVisible_, &QAction::toggled, this, [this](bool checked) {
+        if (updatingUINow()) return;
+        applicationSettings_->setLapHistogramVisible(checked);
+        updateUI();
+    });
+    connect(lapColumnsButton_, &QToolButton::toggled, this, [this](bool checked) {
+        if (updatingUINow()) return;
+        applicationSettings_->setAllLapColumnsVisible(checked);
+        calculateLapInfo();
     });
     connect(routeStyleToggle_, &QToolButton::clicked, this, [this] { setRouteStyleExpanded(routeStyleBody_->isHidden()); });
     connect(routeStyleChevron_, &QToolButton::clicked, this, [this] { setRouteStyleExpanded(routeStyleBody_->isHidden()); });
@@ -1179,7 +1201,8 @@ void MainWindow::retranslateUi() {
     zoomInButton_->setToolTip(tr("Zoom in"));
     zoomOutButton_->setToolTip(tr("Zoom out"));
     zoomFitButton_->setToolTip(tr("Fit map to window"));
-    hintClose_->setToolTip(tr("Hide hint"));
+    lapHistogramVisible_->setToolTip(tr("Distribution"));
+    lapColumnsButton_->setToolTip(tr("Show all columns"));
     routeStyleToggle_->setText(tr("Route line style"));
     routeStyleChevron_->setToolTip(tr("Route line style"));
     colorCodingAttributesLabel_->setText(tr("Color by"));
@@ -1949,6 +1972,15 @@ void MainWindow::updateUI() {
                        toolStripToolLap_})
         a->setVisible(hasDoc);
     toolGroup_->setVisible(hasDoc);
+    zoomGroup_->setVisible(hasDoc);
+    lapHistogramVisible_->setVisible(hasDoc);
+    lapHistogramVisible_->setChecked(applicationSettings_->lapHistogramVisible());
+    // The Adjust route tool draws a single-colored line: only its width and color apply then.
+    {
+        const bool adjusting = canvas_->currentMouseTool() == Canvas::MouseTool::AdjustRoute;
+        for (QWidget* w : colorCodingOnlyWidgets_) w->setVisible(!adjusting);
+        monochromeColorButton_->setVisible(adjusting);
+    }
     const auto tool = canvas_->currentMouseTool();
     toolStripToolPointer_->setChecked(tool == Canvas::MouseTool::Pointer);
     toolStripToolAdjustRoute_->setChecked(tool == Canvas::MouseTool::AdjustRoute);
@@ -2032,10 +2064,7 @@ void MainWindow::updateUI() {
     const bool right = hasDoc && applicationSettings_->rightPanelVisible();
     rightPanel_->setVisible(right);
     sessionPanel_->setVisible(hasDoc && doc->sessions()->count() > 1);
-    updateDynamicHelp();
-    hintPill_->setVisible(hasDoc && !hintDismissed_);
-    zoomOverlay_->setVisible(hasDoc);
-    layoutMapOverlays();
+    lapHistogramContainerPanel_->setVisible(applicationSettings_->lapHistogramVisible());
     bottomPanel_->setVisible(hasDoc && applicationSettings_->bottomPanelVisible());
     // FastRoute: QSplitter gives a pane that was hidden before the first layout a size of 0 when it is
     // shown later; restore sensible default sizes (same proportions as the original designer layout).
@@ -2051,7 +2080,7 @@ void MainWindow::updateUI() {
         QList<int> sizes = verticalSplitter_->sizes();
         if (sizes.size() == 2 && sizes[1] == 0) {
             const int total = sizes[0] + sizes[1];
-            const int h = std::min(total / 2, std::max(170, total / 5));
+            const int h = std::min(total / 2, kDefaultGraphHeight);
             verticalSplitter_->setSizes({total - h, h});
         }
     }
@@ -2071,51 +2100,10 @@ void MainWindow::updateUI() {
         QList<int> v = verticalSplitter_->sizes();
         if (bottomPanel_->isVisible() && v.size() == 2 && v[1] < 50) {
             const int total = v[0] + v[1];
-            verticalSplitter_->setSizes({std::max(0, total - 170), 170});
+            verticalSplitter_->setSizes({std::max(0, total - kDefaultGraphHeight), kDefaultGraphHeight});
         }
     });
     updatingUINowCounter_--;
-}
-
-void MainWindow::updateDynamicHelp() {
-    QString text;
-    switch (canvas_->currentMouseTool()) {
-        case Canvas::MouseTool::AdjustRoute: text = Strings::DynamicHelp_MouseTool_AdjustRoute(); break;
-        case Canvas::MouseTool::Cut: text = Strings::DynamicHelp_MouseTool_Cut(); break;
-        case Canvas::MouseTool::ZoomIn: text = Strings::DynamicHelp_MouseTool_ZoomIn(); break;
-        case Canvas::MouseTool::ZoomOut: text = Strings::DynamicHelp_MouseTool_ZoomOut(); break;
-        case Canvas::MouseTool::Lap: text = Strings::DynamicHelp_MouseTool_Lap(); break;
-        default: text = Strings::DynamicHelp_MouseTool_Pointer(); break;
-    }
-    if (text != hintText_->text()) {
-        // A new tool brings its hint back, even if the previous one was dismissed.
-        hintText_->setText(text);
-        hintDismissed_ = false;
-    }
-}
-
-// Places the hint pill (top left) and the zoom controls (bottom right) over the map.
-void MainWindow::layoutMapOverlays() {
-    if (!canvasContainer_) return;
-    const QRect area = canvas_->geometry();
-    const int margin = 14;
-    const int scrollBar = style()->pixelMetric(QStyle::PM_ScrollBarExtent);
-    if (zoomOverlay_->isVisible()) {
-        zoomOverlay_->adjustSize();
-        zoomOverlay_->move(area.right() - margin - scrollBar - zoomOverlay_->width() + 1,
-                           area.bottom() - margin - scrollBar - zoomOverlay_->height() + 1);
-        zoomOverlay_->raise();
-    }
-    if (hintPill_->isVisible()) {
-        const int maxWidth = std::max(160, std::min(560, area.width() - 2 * margin - scrollBar));
-        // Keep short hints on one line; wrap long ones at the maximum width.
-        const int textWidth = hintText_->fontMetrics().horizontalAdvance(hintText_->text()) + 4;
-        hintText_->setFixedWidth(std::min(textWidth, maxWidth - 64));
-        hintPill_->setMaximumWidth(maxWidth);
-        hintPill_->adjustSize();
-        hintPill_->move(area.left() + margin, area.top() + margin);
-        hintPill_->raise();
-    }
 }
 
 void MainWindow::setRouteStyleExpanded(bool expanded) {
@@ -2206,19 +2194,37 @@ void MainWindow::calculateLapInfo() {
         QFont normal = laps_->font(), bold = laps_->font();
         bold.setBold(true);
         const QFontMetrics fmNormal(normal), fmBold(bold);
+        QFont headerFont = laps_->horizontalHeader()->font();
+        headerFont.setPointSizeF(8.0);
+        headerFont.setBold(true);
+        const QFontMetrics fmHeader(headerFont);
         for (int c = 0; c < lapModel_->columnCount(); c++) {
-            int w = 20;
+            // FastRoute: the header text fits too (QuickRoute sized to the cells only).
+            int w = std::max(20, fmHeader.horizontalAdvance(lapModel_->headerData(c, Qt::Horizontal, Qt::DisplayRole).toString()) + 16);
             for (int r = 0; r < lapModel_->rowCount(); r++)
                 w = std::max(w, (r == lapModel_->rowCount() - 1 ? fmBold : fmNormal).horizontalAdvance(lapModel_->cellText(r, c)) + 16);
             laps_->setColumnWidth(c, w);
         }
+        // FastRoute: only the basic columns unless the user expands the split times.
+        static const QStringList basicColumns = {"LapNumber", "ElapsedTime", "ElapsedTimeFromStart", "Time", "RouteDistance",
+                                                 "AverageRoutePace"};
+        const bool all = applicationSettings_->allLapColumnsVisible();
+        // Columns follow the selected lap property types, in order.
+        QStringList columnTypes;
+        for (const auto& t : applicationSettings_->lapPropertyTypes())
+            if (t.selected) columnTypes << t.routePropertyType;
+        for (int c = 0; c < lapModel_->columnCount(); c++) {
+            const bool basic = c < columnTypes.size() && basicColumns.contains(columnTypes[c]);
+            laps_->setColumnHidden(c, !all && !basic);
+        }
     }
     if (lapModel_->rowCount() > 0) selectLapRow(lapModel_->rowCount() - 1);
     int width = 0;
-    for (int c = 0; c < lapModel_->columnCount(); c++) width += laps_->columnWidth(c);
+    for (int c = 0; c < lapModel_->columnCount(); c++)
+        if (!laps_->isColumnHidden(c)) width += laps_->columnWidth(c);
     updatingUINowCounter_++;
     // rightPanel.Width = sum of column widths + laps.Margin.Horizontal
-    const int rightWidth = width + 18 + 4 + (laps_->verticalScrollBar() ? laps_->style()->pixelMetric(QStyle::PM_ScrollBarExtent) : 0);
+    const int rightWidth = width + 10 + 4 + (laps_->verticalScrollBar() ? laps_->style()->pixelMetric(QStyle::PM_ScrollBarExtent) : 0);
     QList<int> sizes = horizontalSplitter_->sizes();
     if (sizes.size() == 2) {
         const int total2 = sizes[0] + sizes[1];
@@ -2642,7 +2648,7 @@ void MainWindow::calculateMomentaneousInfoLabelRectangles() {
     if (!canvas_->document() || !canvas_->currentSession()) return;
     const SessionPtr session = canvas_->currentSession();
     const RoutePtr& route = session->route();
-    int row = 0;
+    const int row = 0;
     const QMargins pad = momentaneousInfoPanel_->contentsMargins();
     const QFontMetrics fmName(momentaneousInfoPanel_->font()), fmValue(momentaneousInfoPanel_->valueFont());
     const auto retriever = ExternalRoutePropertyRetriever(session->settings()).delegate();
@@ -2666,10 +2672,7 @@ void MainWindow::calculateMomentaneousInfoLabelRectangles() {
         const InfoChipText text = splitNameAndValue(fmt, property->maxWidthString());
         int textWidth = fmValue.horizontalAdvance(text.value) + fmValue.averageCharWidth();
         if (!text.name.isEmpty()) textWidth += fmName.horizontalAdvance(text.name) + MomentaneousInfoPanel::nameValueGap;
-        if (x > pad.left() && x + textWidth + padH > available) {
-            row++;
-            x = pad.left();
-        }
+        if (x + textWidth + padH > available) break;  // FastRoute: a single line
         const QRect r(QPoint(x + MomentaneousInfoPanel::padL, pad.top() + row * rowHeight + MomentaneousInfoPanel::padT),
                       QSize(textWidth, textHeight));
         x += textWidth + padH + MomentaneousInfoPanel::gap;
@@ -2939,11 +2942,13 @@ void MainWindow::canvasCurrentSessionChanged() {
 void MainWindow::updateRecentDocumentsListInMenu() {
     for (QAction* a : recentDocumentActions_) {
         menuFile_->removeAction(a);
+        recentDocumentsMenu_->removeAction(a);
         a->deleteLater();
     }
     recentDocumentActions_.clear();
     const auto& names = applicationSettings_->recentDocumentFileNames();
     menuFileRecentDocumentsSeparator_->setVisible(!names.empty());
+    recentDocumentsMenu_->setEnabled(!names.empty());
     int n = 0;
     for (const QString& item : names) {
         n++;
@@ -2951,6 +2956,7 @@ void MainWindow::updateRecentDocumentsListInMenu() {
         auto* a = new QAction(prefix + " " + pathShortener(item, 50).replace("&", "&&"), this);
         connect(a, &QAction::triggered, this, [this, item] { openDocumentWithFileName(item, true); });
         menuFile_->insertAction(menuFileSeparator1_, a);
+        recentDocumentsMenu_->addAction(a);
         recentDocumentActions_.push_back(a);
     }
 }
@@ -3085,7 +3091,6 @@ void MainWindow::changeEvent(QEvent* e) {
 
 bool MainWindow::eventFilter(QObject* watched, QEvent* event) {
     if (event->type() == QEvent::Resize || event->type() == QEvent::LayoutRequest) {
-        if (watched == canvasContainer_) layoutMapOverlays();
         if (watched == canvas_ && event->type() == QEvent::Resize) {
             // Round the map's corners to follow its card.
             QBitmap mask(canvas_->size());

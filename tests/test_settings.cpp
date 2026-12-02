@@ -58,7 +58,7 @@ private slots:
         QCOMPARE(pace->colorRange()->startValue(), 210.0);
         QCOMPARE(pace->colorRange()->endValue(), 600.0);
         QCOMPARE(pace->colorRange()->gradient()->name(), QString("Pace"));
-        QCOMPARE(pace->monochromeColor(), QColor(255, 0, 0, 128));
+        QCOMPARE(pace->monochromeColor(), QColor(255, 0, 0, 255));  // FastRoute: the adjust-route line is opaque by default
         QCOMPARE(pace->monochromeWidth(), 6.0);
 
         const auto& hr = s.routeLineSettingsCollection().at(WaypointAttribute::HeartRate);

@@ -58,6 +58,8 @@
     <file alias="icons/svg/close_on.svg">icons/svg/close_on.svg</file>
     <file alias="icons/svg/cut.svg">icons/svg/cut.svg</file>
     <file alias="icons/svg/cut_on.svg">icons/svg/cut_on.svg</file>
+    <file alias="icons/svg/columns.svg">icons/svg/columns.svg</file>
+    <file alias="icons/svg/columns_on.svg">icons/svg/columns_on.svg</file>
     <file alias="icons/svg/export.svg">icons/svg/export.svg</file>
     <file alias="icons/svg/export_on.svg">icons/svg/export_on.svg</file>
     <file alias="icons/svg/fit.svg">icons/svg/fit.svg</file>

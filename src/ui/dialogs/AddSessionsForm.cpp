@@ -256,7 +256,8 @@ void AddSessionsForm::import() {
         }
         unsetCursor();
         if (result->exception()) showExceptionMessage(this, exceptionMessageOf(result->exception()), Strings::InvalidRoute());
-        else QMessageBox::critical(this, Strings::InvalidRoute(), result->errorMessage());
+        else QMessageBox::critical(this, Strings::InvalidRoute(),
+                                   result->errorMessage().isEmpty() ? Strings::RouteImportError_NoWaypoints() : result->errorMessage());
         return;
     }
     const QColor colors[5] = {QColor(Qt::red), QColor(Qt::blue), QColor(0, 100, 0) /*DarkGreen*/, QColor(255, 140, 0) /*DarkOrange*/,
@@ -264,7 +265,7 @@ void AddSessionsForm::import() {
     SessionSettingsPtr sessionSettings = document_->settings()->defaultSessionSettings()->copy();
     auto& pace = sessionSettings->routeLineSettingsCollection()[WaypointAttribute::Pace];
     if (pace) {
-        pace->setMonochromeColor(colorFromArgb(160, colors[sessions_->count() % 5]));
+        pace->setMonochromeColor(colorFromArgb(255, colors[sessions_->count() % 5]));  // FastRoute: fully opaque
         pace->setMonochromeWidth(3.0);
     }
     const TransformationPtr averageTransformation = document_->sessions()->calculateAverageTransformation();
