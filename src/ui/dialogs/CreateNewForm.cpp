@@ -131,14 +131,12 @@ CreateNewForm::CreateNewForm(const QString& initialRouteFileName, const Applicat
         for (const auto& f : supportedRouteFileFormats_) routeFileFormatComboBox_->addItem(f->toString());
         routeFileFormatComboBox_->setCurrentIndex(0);
     }
-    supportedGPSDevices_ = SupportedImportFormatManager::getSupportedGPSDevices();
-    const bool devicesFound = searchForGPSDevices();
-    if (!initialRouteFileName.isNull()) {
-        routeFileName_->setEditText(initialRouteFileName);
-        routeFromFile_->setChecked(true);
-    } else if (!devicesFound) {
-        routeFromFile_->setChecked(true);
-    }
+    // FastRoute: direct GPS device reading is out of scope - routes always come from a file.
+    routeFromGpsDevice_->hide();
+    routeGpsDevice_->hide();
+    refreshButton_->hide();
+    routeFromFile_->setChecked(true);
+    if (!initialRouteFileName.isNull()) routeFileName_->setEditText(initialRouteFileName);
     initialTransformation_ = std::make_shared<Transformation>();
     updateUI();
     updateImageSizeLabel();
@@ -419,8 +417,8 @@ void CreateNewForm::setRouteFileName(const QString& fileName) { routeFileName_->
 bool CreateNewForm::routeFromFile() const { return routeFromFile_->isChecked(); }
 
 void CreateNewForm::setRouteFromFile(bool fromFile) {
-    if (fromFile) routeFromFile_->setChecked(true);
-    else routeFromGpsDevice_->setChecked(true);
+    Q_UNUSED(fromFile);  // FastRoute: no GPS device option
+    routeFromFile_->setChecked(true);
 }
 
 QString CreateNewForm::imageSizeLabelText() const {

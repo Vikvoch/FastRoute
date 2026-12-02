@@ -65,8 +65,12 @@ AddSessionsForm::AddSessionsForm(const DocumentPtr& document, const ApplicationS
     supportedRouteFileFormats_ = SupportedImportFormatManager::getSupportedRouteFileFormats();
     for (const auto& f : supportedRouteFileFormats_) routeFileFormatComboBox_->addItem(f->toString());
     routeFileFormatComboBox_->setCurrentIndex(0);
-    supportedGPSDevices_ = SupportedImportFormatManager::getSupportedGPSDevices();
-    if (!searchForGPSDevices()) routeFromFile_->setChecked(true);
+    // FastRoute: direct GPS device reading is out of scope - routes always come from a file.
+    routeFromGpsDevice_->hide();
+    routeGpsDevice_->hide();
+    for (auto* b : findChildren<QPushButton*>())
+        if (QString(b->text()).remove('&') == tr("Refresh").remove('&')) b->hide();
+    routeFromFile_->setChecked(true);
     document_ = document;
     sessions_ = document_ && document_->sessions() ? document_->sessions()->copy() : std::make_shared<SessionCollection>();
     updateSessionGrid();

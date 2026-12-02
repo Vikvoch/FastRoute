@@ -1828,7 +1828,9 @@ void MainWindow::calculateLapInfo() {
             p = rp::RoutePropertyTypes::create(type, session, locations, r);
         } catch (const std::exception&) {
         }
-        if (p) p->setCacheManager(cacheManager_);
+        // FastRoute: no shared RoutePropertyCacheManager here. The original declares one in Main but never
+        // hands it to the properties; sharing it across documents/route edits returned stale values and
+        // out-of-range locations (crash when opening a second document).
         return p;
     };
     for (int i = 0; i < session->laps()->count(); i++) {
