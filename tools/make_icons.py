@@ -40,7 +40,6 @@ ICONS = {
     'panel-bottom': '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 15h18"/>',
     'help': '<circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.7.3-1 .9-1 1.7"/><path d="M12 17h.01"/>',
     'info': '<circle cx="12" cy="12" r="9"/><path d="M12 11v5"/><path d="M12 8h.01"/>',
-    'close': '<path d="M6 6l12 12M18 6L6 18"/>',
     'chevron-down': '<path d="M6 9l6 6 6-6"/>',
     'chevron-up': '<path d="M6 15l6-6 6 6"/>',
     'range': '<rect x="3" y="8" width="18" height="8" rx="2"/><path d="M8 8v8M16 8v8"/>',
@@ -54,12 +53,10 @@ ICONS = {
     'settings': '<path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/>',
     'language': '<path d="M4 5h8M8 3v2M6 5c0 4 3 7 6 8M10 5c-.5 3-3 7-6 8"/><path d="M13 21l4-9 4 9M14.5 18h5"/>',
     'clock': '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
-    'add-session': '<circle cx="9" cy="8" r="3.5"/><path d="M3 20a6 6 0 0 1 12 0"/><path d="M19 8v6M16 11h6"/>',
     'gpx': '<circle cx="6" cy="18" r="2"/><path d="M8 18h7a3 3 0 0 0 0-6H9a3 3 0 0 1 0-6h7"/><path d="M18 3l3 3-3 3"/>',
     'kmz': '<path d="M12 21s-7-6.2-7-11.5a7 7 0 0 1 14 0C19 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/>',
     'columns': '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16M15 4v16"/>',
     'gear': '<path d="M10.43 2.53 L13.57 2.53 L14.41 5.22 L16.11 6.09 L17.59 4.20 L19.80 6.41 L18.50 8.91 L19.09 10.73 L21.47 10.43 L21.47 13.57 L18.78 14.41 L17.91 16.11 L19.80 17.59 L17.59 19.80 L15.09 18.50 L13.27 19.09 L13.57 21.47 L10.43 21.47 L9.59 18.78 L7.89 17.91 L6.41 19.80 L4.20 17.59 L5.50 15.09 L4.91 13.27 L2.53 13.57 L2.53 10.43 L5.22 9.59 L6.09 7.89 L4.20 6.41 L6.41 4.20 L8.91 5.50 L10.73 4.91z"/><circle cx="12" cy="12" r="3"/>',
-    'chevron-right': '<path d="M9 6l6 6-6 6"/>',
     'histogram': '<path d="M4 20h16"/><rect x="5" y="12" width="3" height="8"/><rect x="10.5" y="6" width="3" height="14"/><rect x="16" y="9" width="3" height="11"/>',
 }
 
@@ -158,8 +155,6 @@ def main():
         write(os.path.join(ROOT, 'icons', 'svg', f'{name}.svg'), icon_svg(body, INK))
         write(os.path.join(ROOT, 'icons', 'svg', f'{name}_on.svg'), icon_svg(body, ON))
     write(os.path.join(ROOT, 'logo', 'mark.svg'), mark_svg(64))
-    write(os.path.join(ROOT, 'logo', 'mark-small.svg'), mark_svg(64, small=True))
-    write(os.path.join(ROOT, 'logo', 'mark-white.svg'), mark_svg(64, mono='#FFFFFF'))
     write(os.path.join(ROOT, 'logo', 'document.svg'), document_svg(64, False))
     print(f'{len(ICONS)} icons and 4 logo files written')
     if '--ico' in sys.argv:
