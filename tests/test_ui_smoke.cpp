@@ -28,6 +28,7 @@
 #include "core/Session.h"
 #include "core/SessionCollection.h"
 #include "ui/MainWindow.h"
+#include "ui/Theme.h"
 #include "ui/dialogs/CreateNewForm.h"
 #include "ui/widgets/Canvas.h"
 
@@ -97,6 +98,7 @@ UiSmokeTests::UiSmokeTests() {
 void UiSmokeTests::initTestCase() {
     QStandardPaths::setTestModeEnabled(true);  // never touch the user's real settings
     QApplication::setAttribute(Qt::AA_DontUseNativeDialogs, true);
+    theme::apply(*qApp);
     connect(&modalTimer_, &QTimer::timeout, this, &UiSmokeTests::handleModal);
     modalTimer_.start(250);
     auto settings = std::make_shared<ApplicationSettings>();

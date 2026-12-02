@@ -44,8 +44,8 @@
 namespace fr::ui {
 
 namespace {
-// SystemColors.AppWorkspace
-const QColor kAppWorkspace(171, 171, 171);
+// The workspace around the map image (FastRoute light theme; QuickRoute used SystemColors.AppWorkspace).
+const QColor kAppWorkspace(0xE9, 0xEB, 0xEE);
 }  // namespace
 
 Canvas::Canvas(QWidget* parent) : QWidget(parent) {
@@ -467,6 +467,14 @@ void Canvas::drawMarkers(QPainter& g) const {
             if (location) lapDrawer->draw(g, zoom_ * *location, zoom_);
         }
     }
+}
+
+void Canvas::zoomToFit() {
+    if (!document_ || !document_->map() || document_->map()->image().isNull()) return;
+    const QSize mapSize = document_->map()->image().size();
+    const double fit = std::min(static_cast<double>(canvasPanel_->width()) / mapSize.width(),
+                                static_cast<double>(canvasPanel_->height()) / mapSize.height());
+    setZoom(fit);
 }
 
 void Canvas::resizeCanvas() {

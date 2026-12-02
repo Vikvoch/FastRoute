@@ -30,7 +30,7 @@ AboutBox::AboutBox(QWidget* parent) : QDialog(parent) {
     setWindowFlags(windowFlags() & ~Qt::WindowContextHelpButtonHint);
 
     auto* logo = new QLabel(this);
-    logo->setPixmap(QIcon(QStringLiteral(":/FastRoute.ico")).pixmap(128, 128));
+    logo->setPixmap(QIcon(QStringLiteral(":/logo/mark.svg")).pixmap(QSize(112, 112), devicePixelRatioF()));
     logo->setAlignment(Qt::AlignCenter);
     logo->setMinimumWidth(150);
 

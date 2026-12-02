@@ -13,12 +13,15 @@
 class QAction;
 class QComboBox;
 class QDoubleSpinBox;
+class QFrame;
 class QLabel;
 class QLineEdit;
 class QListWidget;
 class QListWidgetItem;
 class QMenu;
+class QMenuBar;
 class QMimeData;
+class QPushButton;
 class QSlider;
 class QSplitter;
 class QTableView;
@@ -197,13 +200,40 @@ private:
     void routeLineWidthChanged();
     void routeLineMaskWidthChanged();
     void setMouseTool(Canvas::MouseTool tool);
+    void layoutMapOverlays();
+    void setRouteStyleExpanded(bool expanded);
 
     ApplicationSettingsPtr applicationSettings_;
     std::shared_ptr<rp::RoutePropertyCacheManager> cacheManager_;
 
     // Widgets
     Canvas* canvas_ = nullptr;
-    ScrollableLabel* dynamicHelpLabel_ = nullptr;
+    // Header bar and map overlays (FastRoute layout)
+    QWidget* header_ = nullptr;
+    QMenuBar* menuBar_ = nullptr;
+    QToolBar* toolGroup_ = nullptr;
+    QToolBar* viewBar_ = nullptr;
+    QToolButton* exportButton_ = nullptr;
+    QFrame* canvasContainer_ = nullptr;
+    QFrame* hintPill_ = nullptr;
+    QLabel* hintText_ = nullptr;
+    QToolButton* hintClose_ = nullptr;
+    bool hintDismissed_ = false;
+    QFrame* zoomOverlay_ = nullptr;
+    QToolButton* zoomInButton_ = nullptr;
+    QToolButton* zoomOutButton_ = nullptr;
+    QToolButton* zoomFitButton_ = nullptr;
+    QWidget* emptyState_ = nullptr;
+    QPushButton* emptyNewButton_ = nullptr;
+    QPushButton* emptyOpenButton_ = nullptr;
+    QFrame* routeStyleCard_ = nullptr;
+    QToolButton* routeStyleToggle_ = nullptr;
+    QToolButton* routeStyleChevron_ = nullptr;
+    QWidget* routeStyleBody_ = nullptr;
+    QLabel* colorCodingAttributesLabel_ = nullptr;
+    QLabel* gradientAlphaAdjustmentLabel_ = nullptr;
+    QLabel* sessionsLabel_ = nullptr;
+    QLabel* distributionLabel_ = nullptr;
     QSplitter* verticalSplitter_ = nullptr;
     QSplitter* horizontalSplitter_ = nullptr;
     QWidget* rightPanel_ = nullptr;
@@ -226,7 +256,6 @@ private:
     MomentaneousInfoPanel* momentaneousInfoPanel_ = nullptr;
 
     QToolBar* toolStrip_ = nullptr;
-    QToolBar* routeAppearanceToolstrip_ = nullptr;
     QComboBox* colorCodingAttributes_ = nullptr;
     QLineEdit* colorRangeStartValue_ = nullptr;
     ColorRangeIntervalSlider* colorRangeIntervalSlider_ = nullptr;
@@ -253,7 +282,6 @@ private:
     QAction* toolStripUndo_ = nullptr;
     QAction* toolStripRedo_ = nullptr;
     QComboBox* toolStripZoom_ = nullptr;
-    QAction* toolStripZoomAction_ = nullptr;
     QAction* toolStripToolPointer_ = nullptr;
     QAction* toolStripToolAdjustRoute_ = nullptr;
     QAction* toolStripToolLap_ = nullptr;

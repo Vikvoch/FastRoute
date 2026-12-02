@@ -42,7 +42,7 @@ void LineGraphControl::resizeEvent(QResizeEvent* event) {
 void LineGraphControl::create() {
     if (width() > 0 && height() > 0 && graph_) {
         graphBitmap_ = QImage(width(), height(), QImage::Format_ARGB32_Premultiplied);
-        graphBitmap_.fill(palette().color(backgroundRole()));
+        graphBitmap_.fill(palette().color(QPalette::Base));
         QPainter graphics(&graphBitmap_);
         graph_->draw(graphics, QRectF(0.0, 0.0, width(), height()));
     } else {

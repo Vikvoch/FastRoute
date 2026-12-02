@@ -42,6 +42,8 @@ public:
 
     double zoom() const { return zoom_; }
     void setZoom(double v);
+    // Zooms so that the whole map fits in the visible area (limited by min/max zoom).
+    void zoomToFit();
     double minZoom() const { return minZoom_; }
     void setMinZoom(double v) { minZoom_ = v; }
     double maxZoom() const { return maxZoom_; }

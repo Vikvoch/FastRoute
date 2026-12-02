@@ -17,7 +17,9 @@
 namespace fr::ui {
 
 ColorRangeIntervalSlider::ColorRangeIntervalSlider(QWidget* parent) : QWidget(parent) {
-    setFont(QFont(QStringLiteral("Calibri"), 8));
+    QFont f = font();
+    f.setPointSizeF(7.5);
+    setFont(f);
     resize(288, 34);
     colorRange_ = std::make_shared<ColorRange>(std::make_shared<Gradient>(Qt::white, Qt::black), 0.0, 1.0);
     connectColorRange();
@@ -75,7 +77,7 @@ void ColorRangeIntervalSlider::paintEvent(QPaintEvent*) {
     // the current state is (preventRedraw only suppresses explicit redraw requests).
     QPainter g(this);
     g.setRenderHint(QPainter::TextAntialiasing);
-    g.fillRect(rect(), palette().color(QPalette::Window));
+    g.fillRect(rect(), palette().color(QPalette::Base));
     if (!colorRange_ || !colorRange_->gradient()) return;
     const double length = colorRange_->endValue() - colorRange_->startValue();
     const double startLocation = 0.0 - (colorRange_->startValue() - minValue_) / length;
@@ -86,7 +88,7 @@ void ColorRangeIntervalSlider::paintEvent(QPaintEvent*) {
     colorRange_->gradient()->draw(g, colorRangeRectangle_, startLocation, endLocation, Gradient::Direction::Horizontal, alphaAdjustment_);
     drawSlider(g, QPoint(valueToX(colorRange_->startValue()), bottom + 1));
     drawSlider(g, QPoint(valueToX(colorRange_->endValue()), bottom + 1));
-    g.setPen(QColor(128, 128, 128));  // Pens.Gray
+    g.setPen(palette().color(QPalette::Mid));
     g.setBrush(Qt::NoBrush);
     g.drawRect(QRect(colorRangeRectangle_.left() - 1, colorRangeRectangle_.top() - 1, colorRangeRectangle_.width() + 1,
                      colorRangeRectangle_.height() + 1));
@@ -103,7 +105,7 @@ void ColorRangeIntervalSlider::paintEvent(QPaintEvent*) {
         y = colorRangeRectangle_.top() + static_cast<int>(textHeight);
     }
     double lastX = colorRangeRectangle_.left() - textWidth / 2.0;
-    const QPen linePen(QColor(0, 0, 0, 192));
+    const QPen linePen(QColor(0x1B, 0x2A, 0x3A, 110));
     if (scaleCreator_->markerInterval() <= 0.0) return;  // FastRoute: guard against an endless loop
     for (double value = scaleCreator_->firstMarkerValue(); value <= scaleCreator_->lastMarkerValue(); value += scaleCreator_->markerInterval()) {
         g.setPen(linePen);
@@ -111,7 +113,7 @@ void ColorRangeIntervalSlider::paintEvent(QPaintEvent*) {
         if (numericConverter_) {
             const double x = valueToX(value);
             if (x > lastX + textWidth && x + textWidth / 2.0 < right) {
-                g.setPen(Qt::black);
+                g.setPen(palette().color(QPalette::PlaceholderText));
                 g.drawText(QRectF(x - textWidth / 2.0, colorRangeRectangle_.top(), 1000.0, textHeight + 2),
                            Qt::AlignLeft | Qt::AlignTop | Qt::TextSingleLine, QStringLiteral("  ") + numericConverter_->toString(value));
                 lastX = x;
@@ -136,9 +138,12 @@ void ColorRangeIntervalSlider::createColorRangeRectangle() {
 void ColorRangeIntervalSlider::drawSlider(QPainter& g, const QPoint& p) const {
     const QPolygon points({p, QPoint(p.x() + sliderSize_.width() / 2, p.y() + sliderSize_.height()),
                            QPoint(p.x() - sliderSize_.width() / 2, p.y() + sliderSize_.height())});
+    g.save();
+    g.setRenderHint(QPainter::Antialiasing);
     g.setPen(Qt::NoPen);
-    g.setBrush(Qt::black);
+    g.setBrush(palette().color(QPalette::WindowText));
     g.drawPolygon(points);
+    g.restore();
 }
 
 void ColorRangeIntervalSlider::mousePressEvent(QMouseEvent* e) {

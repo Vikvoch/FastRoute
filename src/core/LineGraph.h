@@ -57,6 +57,14 @@ public:
     void setYAxisNumericConverter(const numeric::NumericConverterPtr& v) { yAxisNumericConverter_ = v; }
     const numeric::ScaleCreatorBasePtr& yAxisScaleCreator() const { return yAxisScaleCreator_; }
     void setYAxisScaleCreator(const numeric::ScaleCreatorBasePtr& v) { yAxisScaleCreator_ = v; }
+    // FastRoute: appearance, so the on-screen graph can follow the UI theme (defaults match QuickRoute).
+    void setFont(const QFont& v) { font_ = v; }
+    void setFontColor(const QColor& v) { fontColor_ = v; }
+    void setBorderPen(const QPen& v) { borderPen_ = v; }
+    void setGridPen(const QPen& v) { gridPen_ = v; }
+    void setLinePen(const QPen& v) { linePen_ = v; }
+    void setLapPen(const QPen& v) { lapPen_ = v; }
+    void setBackgroundColor(const QColor& v) { lineGraphBackgroundBrush_ = v; }
     // Set by draw(); .NET Rectangle semantics (right = x + width, bottom = y + height).
     const QRect& graphDrawingRectangle() const { return graphDrawingRectangle_; }
     // FastRoute: the calculated points (one list per route segment).

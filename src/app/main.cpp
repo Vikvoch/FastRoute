@@ -1,12 +1,12 @@
 // FastRoute entry point (port of QuickRoute.UI.Program + the startup part of Main's constructor).
 #include <QApplication>
 #include <QIcon>
-#include <QStyleFactory>
 #include <QTimer>
 
 #include "core/ApplicationSettings.h"
 #include "ui/MainWindow.h"
 #include "ui/ResxTranslator.h"
+#include "ui/Theme.h"
 
 int main(int argc, char* argv[]) {
     QApplication app(argc, argv);
@@ -14,9 +14,7 @@ int main(int argc, char* argv[]) {
     QApplication::setApplicationName("FastRoute");
     QApplication::setApplicationVersion("1.0.0");
     QApplication::setWindowIcon(QIcon(":/FastRoute.ico"));
-#ifndef Q_OS_WIN
-    QApplication::setStyle(QStyleFactory::create("Fusion"));
-#endif
+    fr::ui::theme::apply(app);
 
     fr::ApplicationSettingsPtr settings = fr::ApplicationSettings::load();
 
