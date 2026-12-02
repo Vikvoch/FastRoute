@@ -44,6 +44,7 @@ class ScrollableLabel;
 class LapGridModel;
 class MomentaneousInfoPanel;
 class LapHistogramPanel;
+class UpdateChecker;
 
 class MainWindow : public QMainWindow {
     Q_OBJECT
@@ -58,6 +59,8 @@ public:
     // "/openingoogleearth <file>" is handled too (args without the program name).
     void handleCommandLine(const QStringList& args);
     bool openDocumentWithFileName(const QString& fileName, bool querySaveDocument);
+    // FastRoute: background check for a newer version (at most once a day, if enabled in the settings).
+    void checkForUpdatesAtStartup();
 
     // For tests.
     Canvas* canvas() const { return canvas_; }
@@ -330,6 +333,8 @@ private:
     QAction* menuSettingsLanguage_ = nullptr;
     QAction* menuHelpHelp_ = nullptr;
     QAction* menuHelpAbout_ = nullptr;
+    QAction* menuHelpCheckForUpdates_ = nullptr;  // FastRoute
+    UpdateChecker* updateChecker_ = nullptr;
     std::vector<QAction*> recentDocumentActions_;
 
     // State

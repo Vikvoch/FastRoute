@@ -24,6 +24,12 @@ if(EXISTS "${FR_VCPKG_DIR}")
     list(APPEND CMAKE_PREFIX_PATH "${FR_VCPKG_DIR}")
 endif()
 
+# Windows installs are flat (FastRoute.exe at the top of the install dir, as installers expect).
+# Set before find_package(Qt6), which writes Qt's deploy support file with this value, and as a normal
+# variable so that it also wins over the "bin" that GNUInstallDirs caches.
+if(WIN32)
+    set(CMAKE_INSTALL_BINDIR ".")
+endif()
 find_package(Qt6 6.5 REQUIRED COMPONENTS Core Gui Widgets Network Concurrent Pdf Svg)
 qt_standard_project_setup()
 
@@ -83,14 +89,19 @@ target_link_libraries(fastroute_ui PUBLIC fastroute_core Qt6::Widgets)
 # ---------------------------------------------------------------------------
 # Application
 # ---------------------------------------------------------------------------
+# The version (project(VERSION) above) goes into version.h and the Windows version resource.
+configure_file(src/app/version.h.in "${CMAKE_CURRENT_BINARY_DIR}/generated/app/version.h" @ONLY)
 set(FR_APP_SOURCES src/app/main.cpp resources/fastroute.qrc)
 if(WIN32)
-    list(APPEND FR_APP_SOURCES resources/fastroute.rc)
+    set(FR_RESOURCES_DIR "${CMAKE_CURRENT_SOURCE_DIR}/resources")
+    configure_file(resources/fastroute.rc.in "${CMAKE_CURRENT_BINARY_DIR}/generated/fastroute.rc" @ONLY)
+    list(APPEND FR_APP_SOURCES "${CMAKE_CURRENT_BINARY_DIR}/generated/fastroute.rc")
     # The resource compiler's dependency scan misses the icons: recompile when they change.
-    set_source_files_properties(resources/fastroute.rc PROPERTIES OBJECT_DEPENDS
-        "${CMAKE_CURRENT_SOURCE_DIR}/resources/FastRoute.ico;${CMAKE_CURRENT_SOURCE_DIR}/resources/FastRouteDocument.ico")
+    set_source_files_properties("${CMAKE_CURRENT_BINARY_DIR}/generated/fastroute.rc" PROPERTIES OBJECT_DEPENDS
+        "${FR_RESOURCES_DIR}/FastRoute.ico;${FR_RESOURCES_DIR}/FastRouteDocument.ico")
 endif()
 qt_add_executable(FastRoute WIN32 ${FR_APP_SOURCES})
+target_include_directories(FastRoute PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/generated")
 target_link_libraries(FastRoute PRIVATE fastroute_ui)
 set_target_properties(FastRoute PROPERTIES OUTPUT_NAME FastRoute)
 
@@ -122,6 +133,25 @@ if(WIN32)
             COMMAND ${CMAKE_COMMAND} -E copy_if_different ${FR_VCPKG_DLLS} "$<TARGET_FILE_DIR:FastRoute>")
     endif()
 endif()
+
+# ---------------------------------------------------------------------------
+# Install: a clean, self-contained copy of the application for packaging.
+#   cmake --install build --prefix dist/FastRoute     (tools/package.cmd does this and builds the installer)
+# ---------------------------------------------------------------------------
+install(TARGETS FastRoute RUNTIME DESTINATION "${CMAKE_INSTALL_BINDIR}" BUNDLE DESTINATION .)
+# Qt libraries and plugins (windeployqt on Windows, macdeployqt on macOS), including the MinGW runtime.
+qt_generate_deploy_app_script(TARGET FastRoute OUTPUT_SCRIPT FR_DEPLOY_SCRIPT NO_TRANSLATIONS
+    NO_UNSUPPORTED_PLATFORM_ERROR
+    DEPLOY_TOOL_OPTIONS --no-system-d3d-compiler --no-opengl-sw)
+install(SCRIPT "${FR_DEPLOY_SCRIPT}")
+if(WIN32)
+    # vcpkg DLLs (libheif loads its codec DLLs indirectly, so all of them) and the .qrt document icon.
+    if(FR_VCPKG_DLLS)
+        install(FILES ${FR_VCPKG_DLLS} DESTINATION "${CMAKE_INSTALL_BINDIR}")
+    endif()
+    install(FILES resources/FastRouteDocument.ico DESTINATION "${CMAKE_INSTALL_BINDIR}")
+endif()
+install(DIRECTORY licenses/ DESTINATION licenses)
 
 # ---------------------------------------------------------------------------
 # Tests

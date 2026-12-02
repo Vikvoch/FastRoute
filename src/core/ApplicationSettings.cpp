@@ -306,6 +306,8 @@ QJsonObject ApplicationSettings::toJson() const {
     }
     o["recentPersons"] = persons;
     o["dontRemindAboutVersions"] = json::fromStringList(dontRemindAboutVersions_);
+    o["checkForUpdates"] = checkForUpdates_;
+    o["lastUpdateCheck"] = lastUpdateCheck_;
     QJsonObject folders;
     for (const auto& [type, folder] : initialFolders_) folders[toString(type)] = folder;
     o["initialFolders"] = folders;
@@ -350,6 +352,8 @@ ApplicationSettingsPtr ApplicationSettings::fromJson(const QJsonObject& o) {
         s->recentPersons_.push_back(p);
     }
     s->dontRemindAboutVersions_ = json::toStringList(o.value("dontRemindAboutVersions"));
+    s->checkForUpdates_ = json::toBool(o, "checkForUpdates", true);
+    s->lastUpdateCheck_ = json::toString(o, "lastUpdateCheck", QString());
     const QJsonObject folders = o.value("initialFolders").toObject();
     for (auto it = folders.begin(); it != folders.end(); ++it)
         if (const auto type = fileDialogTypeFromString(it.key())) s->initialFolders_[*type] = it.value().toString();

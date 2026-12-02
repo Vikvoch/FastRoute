@@ -122,6 +122,7 @@
 #include "ui/widgets/LapGridViewPrinter.h"
 #include "ui/widgets/LineGraphControl.h"
 #include "ui/widgets/ScrollableLabel.h"
+#include "ui/UpdateChecker.h"
 
 #include "core/ColorfulHistogram.h"
 #include "core/DomainAttribute.h"
@@ -525,6 +526,7 @@ MainWindow::MainWindow(const ApplicationSettingsPtr& applicationSettings, QWidge
     : QMainWindow(parent), applicationSettings_(applicationSettings ? applicationSettings : std::make_shared<ApplicationSettings>()) {
     startingUpNow_ = true;
     cacheManager_ = std::make_shared<rp::RoutePropertyCacheManager>();
+    updateChecker_ = new UpdateChecker(applicationSettings_, this);
     initializeComponent();
 
     toolStripZoom_->setCurrentText("100 %");
@@ -664,8 +666,11 @@ void MainWindow::initializeComponent() {
     menuHelp_ = menuBar_->addMenu(QString());
     menuHelpHelp_ = makeAction("menuHelpHelp");
     menuHelpAbout_ = makeAction(QString());
+    menuHelpCheckForUpdates_ = makeAction(QString());
+    menuHelpCheckForUpdates_->setIcon(theme::icon("update"));
     menuHelp_->addAction(menuHelpHelp_);
     menuHelp_->addSeparator();
+    menuHelp_->addAction(menuHelpCheckForUpdates_);
     menuHelp_->addAction(menuHelpAbout_);
 
     // Without a visible menu bar the menu actions must belong to the window for their shortcuts to work.
@@ -687,6 +692,7 @@ void MainWindow::initializeComponent() {
     // Settings: no QuickRoute help, the original is credited in the About box.
     auto* helpMenu = new QMenu(this);
     helpMenu->addAction(menuSettingsLanguage_);
+    helpMenu->addAction(menuHelpCheckForUpdates_);
     helpMenu->addAction(menuHelpAbout_);
     helpMenu->addSeparator();
     helpMenu->addAction(menuFileExit_);
@@ -1151,6 +1157,7 @@ void MainWindow::initializeComponent() {
         AboutBox box(this);
         box.exec();
     });
+    connect(menuHelpCheckForUpdates_, &QAction::triggered, this, [this] { updateChecker_->checkNow(); });
     connect(toolStripToolPointer_, &QAction::triggered, this, [this] { setMouseTool(Canvas::MouseTool::Pointer); });
     connect(toolStripToolAdjustRoute_, &QAction::triggered, this, [this] { setMouseTool(Canvas::MouseTool::AdjustRoute); });
     connect(toolStripToolZoomIn_, &QAction::triggered, this, [this] { setMouseTool(Canvas::MouseTool::ZoomIn); });
@@ -1269,6 +1276,7 @@ void MainWindow::retranslateUi() {
     menuHelp_->setTitle(tr("&Help"));
     menuHelpHelp_->setText(tr("&Help..."));
     menuHelpAbout_->setText(tr("&About..."));
+    menuHelpCheckForUpdates_->setText(tr("Check for updates..."));
 
     toolStripNew_->setToolTip(tr("New (Ctrl+N)"));
     toolStripOpen_->setToolTip(tr("Open (Ctrl+O)"));
@@ -3156,6 +3164,8 @@ void MainWindow::showHelp() {
         box.exec();
     }
 }
+
+void MainWindow::checkForUpdatesAtStartup() { updateChecker_->checkAtStartup(); }
 
 void MainWindow::selectUICulture() {
     // Util.SelectUICulture(showRestartInformation: true)

@@ -38,6 +38,40 @@ build\FastRoute.exe
 Qt is expected under `QT_ROOT` (default `C:\Users\vikto\Qt`). Run the tests with
 `ctest --test-dir build --output-on-failure`.
 
+## Packaging and releases (Windows)
+
+```bat
+:: one-time: Inno Setup 6
+winget install JRSoftware.InnoSetup
+:: build (Release, build-mingw), stage dist\FastRoute, build the installer and the portable ZIP
+tools\package.cmd
+```
+
+This produces `dist\FastRoute-<version>-windows-Setup.exe` and `dist\FastRoute-<version>-windows-portable.zip`.
+The version is `project(VERSION)` in `CMakeLists.txt`.
+
+* The installer ([installer/FastRoute.iss](installer/FastRoute.iss)) asks whether to install for the current
+  user (no administrator rights) or for all users. It offers the app's languages and stores the chosen one
+  as the app's initial language. It also associates `.qrt` files and adds a Start menu shortcut and an
+  uninstaller.
+* The portable ZIP is the staged folder (`cmake --install`): unzip and run `FastRoute.exe`.
+
+**Releasing:** bump `project(VERSION)`, run `tools\package.cmd`, then publish both files as a GitHub release
+tagged `v<version>`:
+
+```bat
+gh release create v1.1.0 dist\FastRoute-1.1.0-windows-Setup.exe dist\FastRoute-1.1.0-windows-portable.zip --notes "..."
+```
+
+**Updates:** FastRoute checks the latest GitHub release of `Vikvoch/FastRoute` at startup (at most once a
+day, setting `CheckForUpdates`) and from *Check for updates* in the settings menu. When a newer version is
+available, it shows the release notes. An installed copy can then download the installer, run it silently
+and restart. A portable copy opens the release page instead. The check only works once the repository is
+public. To test it, set `FR_UPDATE_URL` to a local copy of the release JSON.
+
+Third-party license texts are in [licenses/](licenses/) and are installed with the application. libheif
+is built without its x265 (GPL) encoder, so `vcpkg.json` leaves out the `hevc` feature.
+
 ## Layout
 
 | Path | Contents |
@@ -49,7 +83,9 @@ Qt is expected under `QT_ROOT` (default `C:\Users\vikto\Qt`). Run the tests with
 | `src/ui` | Main window, map canvas, dialogs and custom controls |
 | `resources` | Icons, cursors, translations (taken from the original application) |
 | `docs` | Porting conventions, `.qrt` format notes, feature checklist |
-| `tools` | Build and resource-generation scripts |
+| `tools` | Build, packaging and resource-generation scripts |
+| `installer` | Inno Setup script and the Lithuanian installer translation |
+| `licenses` | Third-party license texts shipped with the application |
 
 ## License
 

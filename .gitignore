@@ -9,3 +9,4 @@ compile_commands.json
 # local test data (personal routes/maps) - never commit
 testdata/
 Test_data/
+dist/

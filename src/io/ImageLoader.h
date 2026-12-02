@@ -62,8 +62,9 @@ namespace detail {
 QImage decodeHeicLibheif(const QByteArray& bytes, QString* error = nullptr);  // null if unavailable
 // WIC decode; applyOrientation applies System.Photo.Orientation (used for HEIC only).
 QImage decodeWithWic(const QByteArray& bytes, bool applyOrientation, QString* error = nullptr);  // null if unavailable
-// Encodes a HEIC (libheif + x265) - used by tests to create sample files. `exifOrientation`
-// (1..8) is stored as irot/imir transform properties. Empty if unsupported.
+// Encodes a HEIC (libheif + x265). `exifOrientation` (1..8) is stored as irot/imir transform properties.
+// Empty if unsupported, which is the case in the shipped build: vcpkg.json leaves out libheif's "hevc"
+// (x265, GPL) feature.
 QByteArray encodeHeic(const QImage& image, int quality = 80, int exifOrientation = 1);
 }  // namespace detail
 

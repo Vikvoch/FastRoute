@@ -108,6 +108,13 @@ public:
     const std::vector<QString>& dontRemindAboutVersions() const { return dontRemindAboutVersions_; }
     void setDontRemindAboutVersions(const std::vector<QString>& v) { dontRemindAboutVersions_ = v; }
 
+    // FastRoute: check GitHub Releases for a newer version at startup (at most once a day).
+    bool checkForUpdates() const { return checkForUpdates_; }
+    void setCheckForUpdates(bool v) { checkForUpdates_ = v; }
+    // FastRoute: time of the last automatic update check (ISO 8601 UTC), empty if never.
+    const QString& lastUpdateCheck() const { return lastUpdateCheck_; }
+    void setLastUpdateCheck(const QString& v) { lastUpdateCheck_ = v; }
+
     std::map<FileDialogType, QString>& initialFolders() { return initialFolders_; }
     const std::map<FileDialogType, QString>& initialFolders() const { return initialFolders_; }
     void setInitialFolders(const std::map<FileDialogType, QString>& v) { initialFolders_ = v; }
@@ -168,6 +175,8 @@ private:
     double exportImageQuality_ = 0.8;
     std::vector<SessionPersonPtr> recentPersons_;
     std::vector<QString> dontRemindAboutVersions_;
+    bool checkForUpdates_ = true;
+    QString lastUpdateCheck_;
     std::map<FileDialogType, QString> initialFolders_;
     QJsonObject exportRouteDataSettingsJson_;
     SelectableRoutePropertyTypeNameCollection lapPropertyTypes_;

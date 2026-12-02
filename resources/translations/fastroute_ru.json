@@ -1,0 +1,9 @@
+{
+ "Check for updates...": "Проверить обновления...",
+ "Could not check for updates.": "Не удалось проверить наличие обновлений.",
+ "Downloading update...": "Загрузка обновления...",
+ "Skip this version": "Пропустить эту версию",
+ "The update could not be downloaded.": "Не удалось загрузить обновление.",
+ "Update now": "Обновить сейчас",
+ "You are using the latest version of FastRoute.": "Вы используете последнюю версию FastRoute."
+}

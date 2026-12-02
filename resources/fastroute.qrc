@@ -43,6 +43,8 @@
     <file alias="icons/svg/kmz.svg">icons/svg/kmz.svg</file>
     <file alias="icons/svg/kmz_on.svg">icons/svg/kmz_on.svg</file>
     <file alias="icons/svg/language.svg">icons/svg/language.svg</file>
+    <file alias="icons/svg/update.svg">icons/svg/update.svg</file>
+    <file alias="icons/svg/update_on.svg">icons/svg/update_on.svg</file>
     <file alias="icons/svg/language_on.svg">icons/svg/language_on.svg</file>
     <file alias="icons/svg/lap.svg">icons/svg/lap.svg</file>
     <file alias="icons/svg/lap_on.svg">icons/svg/lap_on.svg</file>
@@ -98,5 +100,13 @@
     <file alias="translations/no.json">translations/no.json</file>
     <file alias="translations/ru.json">translations/ru.json</file>
     <file alias="translations/sv.json">translations/sv.json</file>
+    <file alias="translations/fastroute_de.json">translations/fastroute_de.json</file>
+    <file alias="translations/fastroute_fi.json">translations/fastroute_fi.json</file>
+    <file alias="translations/fastroute_fr.json">translations/fastroute_fr.json</file>
+    <file alias="translations/fastroute_it.json">translations/fastroute_it.json</file>
+    <file alias="translations/fastroute_lt.json">translations/fastroute_lt.json</file>
+    <file alias="translations/fastroute_no.json">translations/fastroute_no.json</file>
+    <file alias="translations/fastroute_ru.json">translations/fastroute_ru.json</file>
+    <file alias="translations/fastroute_sv.json">translations/fastroute_sv.json</file>
 </qresource>
 </RCC>

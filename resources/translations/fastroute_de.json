@@ -1,0 +1,9 @@
+{
+ "Check for updates...": "Nach Updates suchen...",
+ "Could not check for updates.": "Die Suche nach Updates ist fehlgeschlagen.",
+ "Downloading update...": "Update wird heruntergeladen...",
+ "Skip this version": "Diese Version überspringen",
+ "The update could not be downloaded.": "Das Update konnte nicht heruntergeladen werden.",
+ "Update now": "Jetzt aktualisieren",
+ "You are using the latest version of FastRoute.": "Sie verwenden die neueste Version von FastRoute."
+}

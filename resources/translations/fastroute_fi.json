@@ -1,0 +1,9 @@
+{
+ "Check for updates...": "Tarkista päivitykset...",
+ "Could not check for updates.": "Päivitysten tarkistus epäonnistui.",
+ "Downloading update...": "Ladataan päivitystä...",
+ "Skip this version": "Ohita tämä versio",
+ "The update could not be downloaded.": "Päivitystä ei voitu ladata.",
+ "Update now": "Päivitä nyt",
+ "You are using the latest version of FastRoute.": "Käytössäsi on FastRouten uusin versio."
+}

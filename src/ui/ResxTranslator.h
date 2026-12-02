@@ -15,7 +15,8 @@ class ResxTranslator : public QTranslator {
 public:
     explicit ResxTranslator(QObject* parent = nullptr);
 
-    // Loads ":/translations/<language>.json" (language: two-letter code, or a culture name like "sv-SE").
+    // Loads ":/translations/<language>.json" (language: two-letter code, or a culture name like "sv-SE"),
+    // plus ":/translations/fastroute_<language>.json" with the strings FastRoute added.
     // Returns false (and stays empty) for English or unknown languages.
     bool loadLanguage(const QString& language);
     // Loads a JSON object file mapping English source text -> translation.

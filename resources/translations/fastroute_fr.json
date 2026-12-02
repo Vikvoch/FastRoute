@@ -1,0 +1,9 @@
+{
+ "Check for updates...": "Rechercher des mises à jour...",
+ "Could not check for updates.": "Impossible de rechercher des mises à jour.",
+ "Downloading update...": "Téléchargement de la mise à jour...",
+ "Skip this version": "Ignorer cette version",
+ "The update could not be downloaded.": "La mise à jour n'a pas pu être téléchargée.",
+ "Update now": "Mettre à jour maintenant",
+ "You are using the latest version of FastRoute.": "Vous utilisez la dernière version de FastRoute."
+}

@@ -29,6 +29,8 @@ bool ResxTranslator::loadLanguage(const QString& language) {
     const QString lang = languageForCulture(language);
     if (lang.isEmpty()) return false;
     if (!loadFile(":/translations/" + lang + ".json")) return false;
+    // FastRoute's own strings (not in QuickRoute): kept apart, gen_translations.py rewrites <lang>.json.
+    loadFile(":/translations/fastroute_" + lang + ".json");
     language_ = lang;
     return true;
 }

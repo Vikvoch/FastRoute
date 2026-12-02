@@ -9,6 +9,7 @@
 #include "io/ImageLoader.h"
 #include "io/JpegSegments.h"
 #include "io/KmzReader.h"
+#include "heic_sample.h"
 
 #include <QBuffer>
 #include <QImageWriter>
@@ -280,9 +281,8 @@ private slots:
 
     void imageLoadHeic() {
         qInfo() << "HEIC backend:" << heicBackend();
-        const QImage img = sampleImage(96, 64);
-        const QByteArray heic = detail::encodeHeic(img, 90, 6);  // EXIF orientation 6 = rotate 90 cw
-        if (heic.isEmpty()) QSKIP("no HEIC encoder available (libheif with x265 not built in)");
+        // sampleImage(96, 64) with EXIF orientation 6 = rotate 90 cw (see heic_sample.h).
+        const QByteArray heic(reinterpret_cast<const char*>(samples::kHeicOrientation6), sizeof(samples::kHeicOrientation6));
         QCOMPARE(detectImageFormat(heic), QStringLiteral("heic"));
         const LoadedImage li = loadImage(heic, QStringLiteral("photo.heic"));
         QCOMPARE(li.format, QStringLiteral("heic"));
