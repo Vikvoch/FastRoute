@@ -937,6 +937,7 @@ void MainWindow::initializeComponent() {
 
     // Empty state, shown when no document is open.
     emptyState_ = new QWidget(content);
+    emptyState_->setObjectName("emptyState");
     auto* emptyLayout = new QVBoxLayout(emptyState_);
     emptyLayout->setSpacing(14);
     emptyLayout->addStretch(1);
@@ -947,7 +948,7 @@ void MainWindow::initializeComponent() {
     emptyWordmark->setObjectName("wordmark");
     emptyWordmark->setStyleSheet(QStringLiteral("font-size: 22pt;"));
     emptyWordmark->setAlignment(Qt::AlignCenter);
-    emptyNewButton_ = new QPushButton(theme::icon("new"), QString(), emptyState_);
+    emptyNewButton_ = new QPushButton(emptyState_);
     emptyNewButton_->setDefault(true);
     emptyOpenButton_ = new QPushButton(theme::icon("open"), QString(), emptyState_);
     auto* emptyButtons = new QHBoxLayout();

@@ -106,6 +106,8 @@ void UiSmokeTests::initTestCase() {
     window_->resize(1600, 1000);
     window_->show();
     QVERIFY(QTest::qWaitForWindowExposed(window_.get()));
+    QTest::qWait(100);
+    shot(window_.get(), "main_empty");
 }
 
 QString UiSmokeTests::shot(QWidget* w, const QString& tag) {
