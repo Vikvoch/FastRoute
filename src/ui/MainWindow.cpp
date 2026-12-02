@@ -42,6 +42,7 @@
 #include <QSplitter>
 #include <QStandardPaths>
 #include <QTableView>
+#include <QTreeView>
 #include <QTimer>
 #include <QToolBar>
 #include <QToolButton>
@@ -214,9 +215,44 @@ QString routePropertyNameAndValueFormat(const QString& typeName) {
 // -----------------------------------------------------------------------------------------------
 // Lap grid model (DataGridView in virtual mode)
 
-class LapGridModel : public QAbstractTableModel {
+// FastRoute: a tree model. Top-level rows are the laps (row = index in lapInfoList_, as before); each lap has
+// one child row per lap property, shown as "name: value" across the whole width when the lap is expanded.
+class LapGridModel : public QAbstractItemModel {
 public:
-    explicit LapGridModel(MainWindow* w) : QAbstractTableModel(w), w_(w) {}
+    explicit LapGridModel(MainWindow* w) : QAbstractItemModel(w), w_(w) {}
+    static constexpr quintptr kTopLevel = 0;  // internalId of lap rows; child rows store parent row + 1
+    QModelIndex index(int row, int column, const QModelIndex& parent = {}) const override {
+        if (row < 0 || column < 0 || column >= columns_) return {};
+        if (!parent.isValid()) return row < rows_ ? createIndex(row, column, kTopLevel) : QModelIndex();
+        if (parent.internalId() != kTopLevel || row >= detailCount(parent.row())) return {};
+        return createIndex(row, column, static_cast<quintptr>(parent.row() + 1));
+    }
+    QModelIndex parent(const QModelIndex& child) const override {
+        if (!child.isValid() || child.internalId() == kTopLevel) return {};
+        return createIndex(static_cast<int>(child.internalId() - 1), 0, kTopLevel);
+    }
+    Qt::ItemFlags flags(const QModelIndex& idx) const override {
+        if (!idx.isValid()) return Qt::NoItemFlags;
+        if (idx.internalId() != kTopLevel) return Qt::ItemIsEnabled;  // detail lines are not selectable
+        return Qt::ItemIsEnabled | Qt::ItemIsSelectable;
+    }
+    int detailCount(int row) const {
+        const auto& list = w_->lapInfoList_;
+        if (row < 0 || row >= static_cast<int>(list.size())) return 0;
+        return static_cast<int>(list[static_cast<size_t>(row)]->getProperties().size());
+    }
+    QString detailText(int row, int column) const {
+        const auto& list = w_->lapInfoList_;
+        if (row < 0 || row >= static_cast<int>(list.size())) return QString();
+        const auto props = list[static_cast<size_t>(row)]->getProperties();
+        if (column < 0 || column >= static_cast<int>(props.size()) || !props[static_cast<size_t>(column)]) return QString();
+        const QString value = cellText(row, column);
+        const QString fmt = routePropertyNameAndValueFormat(props[static_cast<size_t>(column)]->typeName());
+        if (!fmt.isEmpty() && props[static_cast<size_t>(column)]->typeName() != rp::BlankRouteProperty::staticTypeName())
+            return fr::format(fmt, value);
+        const QString header = column < static_cast<int>(headers_.size()) ? headers_[static_cast<size_t>(column)] : QString();
+        return header.isEmpty() ? value : header + QStringLiteral(": ") + value;
+    }
     void reset(int rows, int columns) {
         beginResetModel();
         rows_ = rows;
@@ -231,8 +267,12 @@ public:
         if (rows_ > 0 && columns_ > 0) emit dataChanged(index(0, 0), index(rows_ - 1, columns_ - 1));
         emit headerDataChanged(Qt::Horizontal, 0, std::max(0, columns_ - 1));
     }
-    int rowCount(const QModelIndex& parent = {}) const override { return parent.isValid() ? 0 : rows_; }
-    int columnCount(const QModelIndex& parent = {}) const override { return parent.isValid() ? 0 : columns_; }
+    int rowCount(const QModelIndex& parent = {}) const override {
+        if (!parent.isValid()) return rows_;
+        if (parent.internalId() != kTopLevel || parent.column() != 0) return 0;
+        return detailCount(parent.row());
+    }
+    int columnCount(const QModelIndex& = {}) const override { return columns_; }
     QString cellText(int row, int column) const {
         const auto& list = w_->lapInfoList_;
         if (row < 0 || row >= static_cast<int>(list.size())) return QString();
@@ -245,6 +285,11 @@ public:
     }
     QVariant data(const QModelIndex& idx, int role) const override {
         if (!idx.isValid()) return {};
+        if (idx.internalId() != kTopLevel) {
+            if (role == Qt::DisplayRole && idx.column() == 0) return detailText(static_cast<int>(idx.internalId() - 1), idx.row());
+            if (role == Qt::ForegroundRole) return theme::kMuted;
+            return {};
+        }
         switch (role) {
             case Qt::DisplayRole:
                 return cellText(idx.row(), idx.column());
@@ -272,7 +317,9 @@ public:
     QVariant headerData(int section, Qt::Orientation orientation, int role) const override {
         if (orientation == Qt::Horizontal && role == Qt::DisplayRole && section >= 0 && section < columns_)
             return headers_[static_cast<size_t>(section)];
-        return QAbstractTableModel::headerData(section, orientation, role);
+        if (orientation == Qt::Horizontal && role == Qt::TextAlignmentRole)  // headers line up with the values
+            return QVariant::fromValue((section == 0 ? Qt::AlignLeft : Qt::AlignRight) | Qt::AlignVCenter);
+        return QAbstractItemModel::headerData(section, orientation, role);
     }
 
 private:
@@ -285,7 +332,7 @@ private:
 // -----------------------------------------------------------------------------------------------
 // Momentaneous info panel
 
-// FastRoute: drawn as a status bar of chips ("Pace 5:52"), the name muted and the value in bold.
+// FastRoute: a compact status area ("Pace 5:52"), the name muted and the value in bold; wraps to more lines.
 struct InfoChipText {
     QString name;
     QString value;
@@ -301,7 +348,10 @@ InfoChipText splitNameAndValue(const QString& format, const QString& value) {
 class MomentaneousInfoPanel : public QWidget {
 public:
     explicit MomentaneousInfoPanel(MainWindow* w) : QWidget(w), w_(w) {
-        setContentsMargins(8, 3, 8, 3);
+        setContentsMargins(10, 3, 10, 3);
+        QFont f = font();
+        f.setPointSizeF(8.5);
+        setFont(f);
         setContextMenuPolicy(Qt::CustomContextMenu);
         setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Maximum);
     }
@@ -314,9 +364,9 @@ public:
     }
     QSize sizeHint() const override { return QSize(100, desiredHeight); }
     QSize minimumSizeHint() const override { return QSize(0, 1); }
-    static constexpr int padL = 8, padT = 2, padR = 8, padB = 2;  // chip padding
-    static constexpr int gap = 4;                                  // between chips
-    static constexpr int nameValueGap = 5;
+    static constexpr int padL = 0, padT = 1, padR = 0, padB = 1;  // around each item
+    static constexpr int gap = 12;                                 // between items
+    static constexpr int nameValueGap = 4;
     QFont valueFont() const {
         QFont f = font();
         f.setWeight(QFont::DemiBold);
@@ -362,10 +412,6 @@ protected:
             const InfoChipText text = value.isEmpty() ? InfoChipText{splitNameAndValue(fmt, QString()).name, QStringLiteral("–")}
                                                       : splitNameAndValue(fmt, value);
             const QRect r = it->second;
-            const QRect chip = r.adjusted(-padL, -padT, padR, padB);
-            g.setPen(Qt::NoPen);
-            g.setBrush(pl ? theme::kCanvas : QColor(0xF8, 0xF9, 0xFA));
-            g.drawRoundedRect(QRectF(chip), chip.height() / 2.0, chip.height() / 2.0);
             int x = r.left();
             if (!text.name.isEmpty()) {
                 g.setFont(nameFont);
@@ -452,6 +498,8 @@ MainWindow::MainWindow(const ApplicationSettingsPtr& applicationSettings, QWidge
 }
 
 MainWindow::~MainWindow() = default;
+
+QAbstractItemView* MainWindow::lapGrid() const { return laps_; }
 
 QAction* MainWindow::makeAction(const QString& iconName, bool checkable) {
     auto* a = new QAction(this);
@@ -668,14 +716,15 @@ void MainWindow::initializeComponent() {
     toolStripRightPanelVisible_->setChecked(true);
     toolStripBottomPanelVisible_ = makeAction("toolStripBottomPanelVisible", true);
     toolStripBottomPanelVisible_->setChecked(true);
-    lapHistogramVisible_ = new QAction(theme::icon("histogram"), QString(), this);
-    lapHistogramVisible_->setCheckable(true);
-    lapHistogramVisible_->setChecked(applicationSettings_->lapHistogramVisible());
-    viewBar_->addActions({toolStripRightPanelVisible_, lapHistogramVisible_, toolStripBottomPanelVisible_, toolStripFullScreen_});
+    viewBar_->addActions({toolStripRightPanelVisible_, toolStripBottomPanelVisible_, toolStripFullScreen_});
     tstToolsSeparator_ = viewBar_->addSeparator();
-    toolStripHelp_ = makeAction("toolStripHelp");
-    viewBar_->addAction(toolStripHelp_);
-    attachMenu(viewBar_, toolStripHelp_, helpMenu);
+    toolStripHelp_ = makeAction("toolStripHelp");  // kept for its translation; Help is in the settings menu
+    settingsButton_ = new QToolButton(viewBar_);
+    settingsButton_->setObjectName("settingsButton");
+    settingsButton_->setIcon(theme::icon("gear"));
+    settingsButton_->setPopupMode(QToolButton::InstantPopup);
+    settingsButton_->setMenu(helpMenu);
+    viewBar_->addWidget(settingsButton_);
     headerLayout->addWidget(viewBar_);
     setMenuWidget(header_);
 
@@ -866,19 +915,22 @@ void MainWindow::initializeComponent() {
     lapHeader->addWidget(lapsLabel_);
     lapHeader->addStretch(1);
     lapHeader->addWidget(lapColumnsButton_);
-    laps_ = new QTableView(lapGridPanel_);
+    laps_ = new QTreeView(lapGridPanel_);
+    laps_->setObjectName("laps");
     lapModel_ = new LapGridModel(this);
     laps_->setModel(lapModel_);
     laps_->setSelectionBehavior(QAbstractItemView::SelectRows);
     laps_->setSelectionMode(QAbstractItemView::SingleSelection);
     laps_->setEditTriggers(QAbstractItemView::NoEditTriggers);
-    laps_->setShowGrid(false);
-    laps_->verticalHeader()->setVisible(false);
-    laps_->verticalHeader()->setSectionResizeMode(QHeaderView::Fixed);
-    laps_->verticalHeader()->setDefaultSectionSize(fontMetrics().height() + 8);
-    laps_->horizontalHeader()->setSectionsClickable(true);
-    laps_->horizontalHeader()->setHighlightSections(false);
-    laps_->horizontalHeader()->setDefaultAlignment(Qt::AlignLeft | Qt::AlignVCenter);
+    laps_->setRootIsDecorated(true);
+    laps_->setIndentation(16);
+    laps_->setExpandsOnDoubleClick(true);
+    laps_->setAllColumnsShowFocus(true);
+    laps_->header()->setStretchLastSection(false);
+    laps_->header()->setSectionsMovable(false);
+    laps_->header()->setSectionsClickable(true);
+    laps_->header()->setHighlightSections(false);
+    laps_->header()->setDefaultAlignment(Qt::AlignLeft | Qt::AlignVCenter);
     laps_->setFrameShape(QFrame::NoFrame);
     laps_->setContextMenuPolicy(Qt::CustomContextMenu);
     laps_->setWordWrap(false);
@@ -1046,11 +1098,6 @@ void MainWindow::initializeComponent() {
     connect(zoomInButton_, &QToolButton::clicked, this, [this] { canvas_->setZoom(canvas_->zoom() * 4.0 / 3.0); });
     connect(zoomOutButton_, &QToolButton::clicked, this, [this] { canvas_->setZoom(canvas_->zoom() * 0.75); });
     connect(zoomFitButton_, &QToolButton::clicked, this, [this] { canvas_->zoomToFit(); });
-    connect(lapHistogramVisible_, &QAction::toggled, this, [this](bool checked) {
-        if (updatingUINow()) return;
-        applicationSettings_->setLapHistogramVisible(checked);
-        updateUI();
-    });
     connect(lapColumnsButton_, &QToolButton::toggled, this, [this](bool checked) {
         if (updatingUINow()) return;
         applicationSettings_->setAllLapColumnsVisible(checked);
@@ -1075,7 +1122,7 @@ void MainWindow::initializeComponent() {
 
     connect(laps_->selectionModel(), &QItemSelectionModel::selectionChanged, this, [this] { lapsSelectionChanged(); });
     connect(laps_, &QWidget::customContextMenuRequested, this, &MainWindow::lapsContextMenu);
-    connect(laps_->horizontalHeader(), &QHeaderView::sectionClicked, this, &MainWindow::lapsHeaderClicked);
+    connect(laps_->header(), &QHeaderView::sectionClicked, this, &MainWindow::lapsHeaderClicked);
     connect(sessions_, &QListWidget::currentRowChanged, this, &MainWindow::sessionsCurrentRowChanged);
     connect(sessions_, &QListWidget::itemChanged, this, &MainWindow::sessionsItemChanged);
     connect(lineGraph_, &LineGraphControl::graphMouseHover, this, &MainWindow::lineGraphMouseHover);
@@ -1201,8 +1248,8 @@ void MainWindow::retranslateUi() {
     zoomInButton_->setToolTip(tr("Zoom in"));
     zoomOutButton_->setToolTip(tr("Zoom out"));
     zoomFitButton_->setToolTip(tr("Fit map to window"));
-    lapHistogramVisible_->setToolTip(tr("Distribution"));
     lapColumnsButton_->setToolTip(tr("Show all columns"));
+    settingsButton_->setToolTip(QString(tr("&Settings")).remove('&'));
     routeStyleToggle_->setText(tr("Route line style"));
     routeStyleChevron_->setToolTip(tr("Route line style"));
     colorCodingAttributesLabel_->setText(tr("Color by"));
@@ -1973,8 +2020,6 @@ void MainWindow::updateUI() {
         a->setVisible(hasDoc);
     toolGroup_->setVisible(hasDoc);
     zoomGroup_->setVisible(hasDoc);
-    lapHistogramVisible_->setVisible(hasDoc);
-    lapHistogramVisible_->setChecked(applicationSettings_->lapHistogramVisible());
     // The Adjust route tool draws a single-colored line: only its width and color apply then.
     {
         const bool adjusting = canvas_->currentMouseTool() == Canvas::MouseTool::AdjustRoute;
@@ -2064,7 +2109,7 @@ void MainWindow::updateUI() {
     const bool right = hasDoc && applicationSettings_->rightPanelVisible();
     rightPanel_->setVisible(right);
     sessionPanel_->setVisible(hasDoc && doc->sessions()->count() > 1);
-    lapHistogramContainerPanel_->setVisible(applicationSettings_->lapHistogramVisible());
+
     bottomPanel_->setVisible(hasDoc && applicationSettings_->bottomPanelVisible());
     // FastRoute: QSplitter gives a pane that was hidden before the first layout a size of 0 when it is
     // shown later; restore sensible default sizes (same proportions as the original designer layout).
@@ -2126,8 +2171,22 @@ int MainWindow::selectedLapRow() const {
 
 void MainWindow::selectLapRow(int row) {
     updatingUINowCounter_++;
-    laps_->selectRow(row);
+    const QModelIndex idx = lapModel_->index(row, 0);
+    if (idx.isValid()) {
+        laps_->selectionModel()->setCurrentIndex(idx, QItemSelectionModel::ClearAndSelect | QItemSelectionModel::Rows);
+        laps_->scrollTo(idx);
+    } else {
+        laps_->selectionModel()->clearSelection();
+    }
     updatingUINowCounter_--;
+}
+
+// Detail lines of an expanded lap span the whole row.
+void MainWindow::spanLapDetailRows() {
+    for (int r = 0; r < lapModel_->rowCount(); r++) {
+        const QModelIndex parent = lapModel_->index(r, 0);
+        for (int d = 0; d < lapModel_->rowCount(parent); d++) laps_->setFirstColumnSpanned(d, parent, true);
+    }
 }
 
 void MainWindow::calculateLapInfo() {
@@ -2194,7 +2253,7 @@ void MainWindow::calculateLapInfo() {
         QFont normal = laps_->font(), bold = laps_->font();
         bold.setBold(true);
         const QFontMetrics fmNormal(normal), fmBold(bold);
-        QFont headerFont = laps_->horizontalHeader()->font();
+        QFont headerFont = laps_->header()->font();
         headerFont.setPointSizeF(8.0);
         headerFont.setBold(true);
         const QFontMetrics fmHeader(headerFont);
@@ -2203,6 +2262,7 @@ void MainWindow::calculateLapInfo() {
             int w = std::max(20, fmHeader.horizontalAdvance(lapModel_->headerData(c, Qt::Horizontal, Qt::DisplayRole).toString()) + 16);
             for (int r = 0; r < lapModel_->rowCount(); r++)
                 w = std::max(w, (r == lapModel_->rowCount() - 1 ? fmBold : fmNormal).horizontalAdvance(lapModel_->cellText(r, c)) + 16);
+            if (c == 0) w += laps_->indentation();  // room for the expand arrow
             laps_->setColumnWidth(c, w);
         }
         // FastRoute: only the basic columns unless the user expands the split times.
@@ -2218,6 +2278,7 @@ void MainWindow::calculateLapInfo() {
             laps_->setColumnHidden(c, !all && !basic);
         }
     }
+    spanLapDetailRows();
     if (lapModel_->rowCount() > 0) selectLapRow(lapModel_->rowCount() - 1);
     int width = 0;
     for (int c = 0; c < lapModel_->columnCount(); c++)
@@ -2297,10 +2358,21 @@ void MainWindow::lapsContextMenu(const QPoint& pos) {
     menu.addAction(Strings::SelectLapInfoColumns(), this, &MainWindow::selectLapInfoColumns);
     menu.addAction(Strings::CopyToClipboard(), this, [this] { QApplication::clipboard()->setText(getLapsInfoAsText()); });
     menu.addAction(Strings::Print(), this, [this] {
-        LapGridViewPrinter printer(laps_);
+        // The printer works on a table: print the lap rows with the visible columns.
+        QTableView table;
+        table.setModel(lapModel_);
+        table.setFont(laps_->font());
+        table.verticalHeader()->setVisible(false);
+        for (int c = 0; c < lapModel_->columnCount(); c++) {
+            table.setColumnHidden(c, laps_->isColumnHidden(c));
+            table.setColumnWidth(c, laps_->columnWidth(c));
+        }
+        LapGridViewPrinter printer(&table);
         printer.print(canvas_->document() ? canvas_->document()->fileName() : QString());
     });
-    const int row = laps_->indexAt(pos).row();
+    QModelIndex at = laps_->indexAt(pos);
+    if (at.parent().isValid()) at = at.parent();  // a detail line belongs to its lap
+    const int row = at.isValid() ? at.row() : -1;
     if (row > -1 && row < lapModel_->rowCount() - 1) {
         lapIndexToDelete_ = lapInfoList_[static_cast<size_t>(row)]->index();
         menu.addAction(fr::format(Strings::DeleteLapX(), lapIndexToDelete_), this,
@@ -2648,14 +2720,14 @@ void MainWindow::calculateMomentaneousInfoLabelRectangles() {
     if (!canvas_->document() || !canvas_->currentSession()) return;
     const SessionPtr session = canvas_->currentSession();
     const RoutePtr& route = session->route();
-    const int row = 0;
+    int row = 0;
     const QMargins pad = momentaneousInfoPanel_->contentsMargins();
     const QFontMetrics fmName(momentaneousInfoPanel_->font()), fmValue(momentaneousInfoPanel_->valueFont());
     const auto retriever = ExternalRoutePropertyRetriever(session->settings()).delegate();
     const int padH = MomentaneousInfoPanel::padL + MomentaneousInfoPanel::padR;
     const int padV = MomentaneousInfoPanel::padT + MomentaneousInfoPanel::padB;
     const int textHeight = std::max(fmName.height(), fmValue.height());
-    const int rowHeight = textHeight + padV + MomentaneousInfoPanel::gap;
+    const int rowHeight = textHeight + padV;
     const int available = std::max(momentaneousInfoPanel_->width(), width()) - pad.right();
     int x = pad.left();
     for (const auto& type : applicationSettings_->momentaneousInfoPropertyTypes()) {
@@ -2670,16 +2742,19 @@ void MainWindow::calculateMomentaneousInfoLabelRectangles() {
         QString fmt = routePropertyNameAndValueFormat(property->typeName());
         if (fmt.isEmpty()) fmt = property->typeName() + ": {0}";
         const InfoChipText text = splitNameAndValue(fmt, property->maxWidthString());
-        int textWidth = fmValue.horizontalAdvance(text.value) + fmValue.averageCharWidth();
+        int textWidth = fmValue.horizontalAdvance(text.value);
         if (!text.name.isEmpty()) textWidth += fmName.horizontalAdvance(text.name) + MomentaneousInfoPanel::nameValueGap;
-        if (x + textWidth + padH > available) break;  // FastRoute: a single line
+        if (x > pad.left() && x + textWidth + padH > available) {
+            row++;
+            x = pad.left();
+        }
         const QRect r(QPoint(x + MomentaneousInfoPanel::padL, pad.top() + row * rowHeight + MomentaneousInfoPanel::padT),
                       QSize(textWidth, textHeight));
         x += textWidth + padH + MomentaneousInfoPanel::gap;
         momentaneousInfoLabelRectangles_.emplace_back(type.routePropertyType, r);
     }
     momentaneousInfoPanel_->setVisible(true);
-    momentaneousInfoPanel_->setDesiredHeight((row + 1) * rowHeight - MomentaneousInfoPanel::gap + pad.top() + pad.bottom());
+    momentaneousInfoPanel_->setDesiredHeight((row + 1) * rowHeight + pad.top() + pad.bottom());
     updateMomentaneousInfo(std::nullopt);
 }
 

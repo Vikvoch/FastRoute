@@ -24,7 +24,8 @@ class QMimeData;
 class QPushButton;
 class QSlider;
 class QSplitter;
-class QTableView;
+class QAbstractItemView;
+class QTreeView;
 class QToolBar;
 class QToolButton;
 
@@ -60,7 +61,7 @@ public:
 
     // For tests.
     Canvas* canvas() const { return canvas_; }
-    QTableView* lapGrid() const { return laps_; }
+    QAbstractItemView* lapGrid() const;
     LineGraphControl* lineGraphControl() const { return lineGraph_; }
     bool documentChanged() const { return documentChanged_; }
     void setDocumentChangedForTest(bool v) { documentChanged_ = v; }
@@ -199,6 +200,7 @@ private:
     void routeLineWidthChanged();
     void routeLineMaskWidthChanged();
     void setMouseTool(Canvas::MouseTool tool);
+    void spanLapDetailRows();
     void setRouteStyleExpanded(bool expanded);
 
     ApplicationSettingsPtr applicationSettings_;
@@ -215,7 +217,7 @@ private:
     QFrame* canvasContainer_ = nullptr;
     QMenu* recentDocumentsMenu_ = nullptr;
     QFrame* zoomGroup_ = nullptr;
-    QAction* lapHistogramVisible_ = nullptr;
+    QToolButton* settingsButton_ = nullptr;
     QToolButton* lapColumnsButton_ = nullptr;
     QToolButton* monochromeColorButton_ = nullptr;
     std::vector<QWidget*> colorCodingOnlyWidgets_;
@@ -242,7 +244,7 @@ private:
     QListWidget* sessions_ = nullptr;
     QWidget* lapGridPanel_ = nullptr;
     QLabel* lapsLabel_ = nullptr;
-    QTableView* laps_ = nullptr;
+    QTreeView* laps_ = nullptr;
     LapGridModel* lapModel_ = nullptr;
     QWidget* lapHistogramContainerPanel_ = nullptr;
     LapHistogramPanel* lapHistogramPanel_ = nullptr;

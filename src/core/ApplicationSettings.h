@@ -88,9 +88,7 @@ public:
     void setRightPanelVisible(bool v) { rightPanelVisible_ = v; }
     bool bottomPanelVisible() const;
     void setBottomPanelVisible(bool v) { bottomPanelVisible_ = v; }
-    // FastRoute: the lap histogram card is shown on demand; the split times show only the basic columns unless expanded.
-    bool lapHistogramVisible() const { return lapHistogramVisible_; }
-    void setLapHistogramVisible(bool v) { lapHistogramVisible_ = v; }
+    // FastRoute: the split times show only the basic columns unless expanded.
     bool allLapColumnsVisible() const { return allLapColumnsVisible_; }
     void setAllLapColumnsVisible(bool v) { allLapColumnsVisible_ = v; }
     // Legacy flag (false only for very old settings files); when false the panel getters reset both panels to visible.
@@ -165,7 +163,6 @@ private:
     mutable bool rightPanelVisible_ = true;
     mutable bool bottomPanelVisible_ = true;
     mutable bool panelSettingsUpdated_ = true;
-    bool lapHistogramVisible_ = false;
     bool allLapColumnsVisible_ = false;
     double exportImagePercentualImageSize_ = 1.0;
     double exportImageQuality_ = 0.8;

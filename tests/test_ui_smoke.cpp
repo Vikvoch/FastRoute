@@ -16,6 +16,7 @@
 #include <QStandardPaths>
 #include <QTimer>
 #include <QToolButton>
+#include <QTreeView>
 #include <deque>
 #include <functional>
 
@@ -286,6 +287,11 @@ void UiSmokeTests::canvasTools() {
     QTest::qWait(300);
     log_ << QString("laps %1 -> %2").arg(lapsBefore).arg(session->laps()->count());
     QVERIFY2(session->laps()->count() == lapsBefore + 1, "Lap tool did not add a lap (route point may be off-screen)");
+    if (auto* tree = qobject_cast<QTreeView*>(window_->lapGrid())) {
+        tree->expand(tree->model()->index(0, 0));  // split details on separate lines
+        QTest::qWait(100);
+    }
+    shot(window_.get(), "lap_expanded");
     trigger("Undo");
     QCOMPARE(session->laps()->count(), lapsBefore);
 

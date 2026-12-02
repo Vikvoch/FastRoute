@@ -60,6 +60,10 @@
     <file alias="icons/svg/cut_on.svg">icons/svg/cut_on.svg</file>
     <file alias="icons/svg/columns.svg">icons/svg/columns.svg</file>
     <file alias="icons/svg/columns_on.svg">icons/svg/columns_on.svg</file>
+    <file alias="icons/svg/gear.svg">icons/svg/gear.svg</file>
+    <file alias="icons/svg/gear_on.svg">icons/svg/gear_on.svg</file>
+    <file alias="icons/svg/chevron-right.svg">icons/svg/chevron-right.svg</file>
+    <file alias="icons/svg/chevron-right_on.svg">icons/svg/chevron-right_on.svg</file>
     <file alias="icons/svg/export.svg">icons/svg/export.svg</file>
     <file alias="icons/svg/export_on.svg">icons/svg/export_on.svg</file>
     <file alias="icons/svg/fit.svg">icons/svg/fit.svg</file>
