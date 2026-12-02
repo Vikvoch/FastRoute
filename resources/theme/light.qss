@@ -33,11 +33,6 @@ QToolButton::menu-button { border: none; width: 14px; border-top-right-radius: 8
 QToolButton::menu-button:hover { background: #E2E5EA; }
 QToolButton::menu-arrow { image: url(:/icons/svg/chevron-down.svg); width: 10px; height: 10px; }
 
-QToolButton#exportButton {
-    border: 1px solid #D5DAE0; padding: 6px 10px 6px 8px; font-weight: 600;
-}
-QToolButton#exportButton:hover { background: #F4F5F7; }
-QToolButton#exportButton:disabled { color: #A3ABB5; border-color: #E2E5EA; }
 QWidget#emptyState QPushButton { min-width: 96px; min-height: 24px; padding: 6px 16px; }
 
 /* Segmented tool group */

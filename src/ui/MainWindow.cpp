@@ -249,7 +249,7 @@ public:
         if (row < 0 || row >= static_cast<int>(list.size())) return QString();
         const auto props = list[static_cast<size_t>(row)]->getProperties();
         if (column < 0 || column >= static_cast<int>(props.size()) || !props[static_cast<size_t>(column)]) return QString();
-        const QString value = cellText(row, column);
+        const QString value = rawCellText(row, column);
         const QString fmt = routePropertyNameAndValueFormat(props[static_cast<size_t>(column)]->typeName());
         if (!fmt.isEmpty() && props[static_cast<size_t>(column)]->typeName() != rp::BlankRouteProperty::staticTypeName())
             return fr::format(fmt, value);
@@ -276,7 +276,19 @@ public:
         return detailCount(parent.row());
     }
     int columnCount(const QModelIndex& = {}) const override { return columns_; }
+    // The value followed by its unit, taken from the property's "name: {0} unit" format ("1 989 m", "11:40 min/km").
     QString cellText(int row, int column) const {
+        const QString value = rawCellText(row, column);
+        const auto& list = w_->lapInfoList_;
+        if (value.isEmpty() || value == QStringLiteral("-") || row < 0 || row >= static_cast<int>(list.size())) return value;
+        if (row == static_cast<int>(list.size()) - 1 && column == 0) return value;
+        const auto props = list[static_cast<size_t>(row)]->getProperties();
+        if (column < 0 || column >= static_cast<int>(props.size()) || !props[static_cast<size_t>(column)]) return value;
+        const QString fmt = routePropertyNameAndValueFormat(props[static_cast<size_t>(column)]->typeName());
+        const int at = fmt.indexOf(QStringLiteral("{0}"));
+        return at < 0 ? value : value + fmt.mid(at + 3);
+    }
+    QString rawCellText(int row, int column) const {
         const auto& list = w_->lapInfoList_;
         if (row < 0 || row >= static_cast<int>(list.size())) return QString();
         if (row == static_cast<int>(list.size()) - 1 && column == 0) return Strings::Total();
@@ -317,7 +329,7 @@ public:
                 if (idx.column() >= static_cast<int>(props.size()) || !props[static_cast<size_t>(idx.column())]) return {};
                 const QString fmt = routePropertyNameAndValueFormat(props[static_cast<size_t>(idx.column())]->typeName());
                 if (fmt.isEmpty()) return {};
-                return fr::format(fmt, cellText(idx.row(), idx.column()));
+                return fr::format(fmt, rawCellText(idx.row(), idx.column()));
             }
             default:
                 return {};
@@ -701,8 +713,7 @@ void MainWindow::initializeComponent() {
     exportButton_ = new QToolButton(toolStrip_);
     exportButton_->setObjectName("exportButton");
     exportButton_->setIcon(theme::icon("export"));
-    exportButton_->setIconSize(QSize(18, 18));
-    exportButton_->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
+    exportButton_->setIconSize(headerIconSize);
     exportButton_->setPopupMode(QToolButton::InstantPopup);
     exportButton_->setMenu(menuFileExport_);
     toolStrip_->addWidget(exportButton_);
@@ -1295,7 +1306,6 @@ void MainWindow::retranslateUi() {
     circleTimeRadiusLabel_->setToolTip(tr("Circle radius for approaching and leaving times"));
     circleTimeRadius_->setToolTip(tr("Circle radius for approaching and leaving times"));
     lapsLabel_->setText(tr("Split times"));
-    exportButton_->setText(QString(tr("&Export")).remove('&'));
     exportButton_->setToolTip(QString(tr("&Export")).remove('&'));
     zoomInButton_->setToolTip(tr("Zoom in"));
     zoomOutButton_->setToolTip(tr("Zoom out"));
