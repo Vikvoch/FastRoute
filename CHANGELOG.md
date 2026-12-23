@@ -6,6 +6,8 @@ Maintained by the coding agents (see AGENTS.md); `tools\release.cmd` turns [Unre
 
 ## [Unreleased]
 
+## [0.1.0] - 2026-12-23
+
 - New: event database. Add an event from a map and a route file in any supported format; the event details are filled in from ORIS.
 - New: see and edit the event details of the open file from the toolbar. If the file has no event yet, editing creates one next to it.
 - New: drop a map image or a route file on the main window to add an event.
