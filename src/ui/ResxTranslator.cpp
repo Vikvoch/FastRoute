@@ -46,8 +46,13 @@ bool ResxTranslator::loadFile(const QString& fileName) {
     return !table_.isEmpty();
 }
 
-QString ResxTranslator::translate(const char* /*context*/, const char* sourceText, const char* /*disambiguation*/, int /*n*/) const {
+QString ResxTranslator::translate(const char* /*context*/, const char* sourceText, const char* disambiguation, int /*n*/) const {
     if (!sourceText || table_.isEmpty()) return QString();
+    // FastRoute: "text|disambiguation" for a word that needs another translation in one place.
+    if (disambiguation) {
+        const auto special = table_.constFind(QString::fromUtf8(sourceText) + QLatin1Char('|') + QString::fromUtf8(disambiguation));
+        if (special != table_.constEnd()) return special.value();
+    }
     const auto it = table_.constFind(QString::fromUtf8(sourceText));
     return it == table_.constEnd() ? QString() : it.value();
 }

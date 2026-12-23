@@ -101,12 +101,16 @@
 #include "core/routeproperties/RouteProperty.h"
 #include "core/routeproperties/RoutePropertyCacheManager.h"
 #include "core/routeproperties/RoutePropertyTypes.h"
+#include "core/EventDatabase.h"
+#include "io/QuickRouteJpegExtensionData.h"
 #include "io/ImageLoader.h"
 #include "ui/dialogs/AboutBox.h"
 #include "ui/dialogs/AddSessionsForm.h"
 #include "ui/dialogs/ColorChooser.h"
 #include "ui/dialogs/ColorRangeIntervalEditor.h"
+#include "ui/dialogs/AddEventForm.h"
 #include "ui/dialogs/CreateNewForm.h"
+#include "ui/dialogs/EventInfoForm.h"
 #include "ui/dialogs/ExceptionMessageBox.h"
 #include "ui/dialogs/ExportImageSizeAndQualitySelector.h"
 #include "ui/dialogs/ExportImageSizeSelector.h"
@@ -596,6 +600,9 @@ void MainWindow::initializeComponent() {
     menuFile_ = menuBar_->addMenu(QString());
     menuFileNew_ = makeAction("menuFileNew");
     menuFileNew_->setShortcut(QKeySequence(Qt::CTRL | Qt::Key_N));
+    menuFileAddEvent_ = makeAction(QString());
+    menuFileAddEvent_->setIcon(theme::icon("event"));
+    menuFileAddEvent_->setShortcut(QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_N));
     menuFileOpen_ = makeAction("menuFileOpen");
     menuFileOpen_->setShortcut(QKeySequence(Qt::CTRL | Qt::Key_O));
     menuFileSave_ = makeAction("menuFileSave");
@@ -603,6 +610,7 @@ void MainWindow::initializeComponent() {
     menuFileSaveAs_ = makeAction(QString());
     menuFileSaveAs_->setShortcut(QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_S));
     menuFile_->addAction(menuFileNew_);
+    menuFile_->addAction(menuFileAddEvent_);
     menuFile_->addAction(menuFileOpen_);
     menuFile_->addAction(menuFileSave_);
     menuFile_->addAction(menuFileSaveAs_);
@@ -662,6 +670,9 @@ void MainWindow::initializeComponent() {
     menuSettingsLanguage_ = makeAction(QString());
     menuSettingsLanguage_->setIcon(theme::icon("language"));
     menuSettings_->addAction(menuSettingsLanguage_);
+    menuSettingsDatabaseFolder_ = makeAction(QString());
+    menuSettingsDatabaseFolder_->setIcon(theme::icon("open"));
+    menuSettings_->addAction(menuSettingsDatabaseFolder_);
 
     menuHelp_ = menuBar_->addMenu(QString());
     menuHelpHelp_ = makeAction("menuHelpHelp");
@@ -674,12 +685,15 @@ void MainWindow::initializeComponent() {
     menuHelp_->addAction(menuHelpAbout_);
 
     // Without a visible menu bar the menu actions must belong to the window for their shortcuts to work.
-    addActions({menuFileNew_, menuFileOpen_, menuFileSave_, menuFileSaveAs_, menuFileExportImage_, menuFileExportGPX_, menuFileExportKMZ_,
+    addActions({menuFileNew_, menuFileAddEvent_, menuFileOpen_, menuFileSave_, menuFileSaveAs_, menuFileExportImage_, menuFileExportGPX_, menuFileExportKMZ_,
                 menuFileExportRouteData_, menuEditUndo_, menuEditRedo_, menuViewFullScreen_, menuViewRightPanelVisible_,
                 menuViewBottomPanelVisible_, menuToolsOpenInGoogleEarth_, menuToolsOpenMultipleFilesInGoogleEarth_});
 
     // Drop-down menus of the header buttons.
     // Each starts with the button's own command; recent documents follow the separator.
+    auto* newMenu = new QMenu(this);
+    newMenu->addAction(menuFileNew_);
+    newMenu->addAction(menuFileAddEvent_);
     recentDocumentsMenu_ = new QMenu(this);
     recentDocumentsMenu_->addAction(menuFileOpen_);
     recentDocumentsMenu_->addSeparator();
@@ -692,6 +706,7 @@ void MainWindow::initializeComponent() {
     // Settings: no QuickRoute help, the original is credited in the About box.
     auto* helpMenu = new QMenu(this);
     helpMenu->addAction(menuSettingsLanguage_);
+    helpMenu->addAction(menuSettingsDatabaseFolder_);
     helpMenu->addAction(menuHelpCheckForUpdates_);
     helpMenu->addAction(menuHelpAbout_);
     helpMenu->addSeparator();
@@ -714,6 +729,7 @@ void MainWindow::initializeComponent() {
     toolStripUndo_ = makeAction("toolStripUndo");
     toolStripRedo_ = makeAction("toolStripRedo");
     toolStrip_->addActions({toolStripNew_, toolStripOpen_, toolStripSave_});
+    attachMenu(toolStrip_, toolStripNew_, newMenu);
     attachMenu(toolStrip_, toolStripOpen_, recentDocumentsMenu_);
     attachMenu(toolStrip_, toolStripSave_, saveMenu);
     exportButton_ = new QToolButton(toolStrip_);
@@ -725,6 +741,12 @@ void MainWindow::initializeComponent() {
     toolStrip_->addWidget(exportButton_);
     toolStrip_->addSeparator();
     toolStrip_->addActions({toolStripUndo_, toolStripRedo_, menuEditChangeStartTime_});
+    // Shown when the document's folder has an event.json.
+    editEvent_ = new QAction(theme::icon("edit"), QString(), this);
+    editEvent_->setObjectName("editEvent");
+    eventInfo_ = new QAction(theme::icon("info"), QString(), this);
+    eventInfo_->setObjectName("eventInfo");
+    toolStrip_->addActions({editEvent_, eventInfo_});
     headerLayout->addWidget(toolStrip_);
 
     // ---- Map tools as one segmented group (the zoom tools are replaced by the zoom buttons)
@@ -1088,10 +1110,12 @@ void MainWindow::initializeComponent() {
     emptyNewButton_ = new QPushButton(emptyState_);
     emptyNewButton_->setDefault(true);
     emptyOpenButton_ = new QPushButton(theme::icon("open"), QString(), emptyState_);
+    emptyAddEventButton_ = new QPushButton(theme::icon("event"), QString(), emptyState_);
     auto* emptyButtons = new QHBoxLayout();
     emptyButtons->addStretch(1);
     emptyButtons->addWidget(emptyNewButton_);
     emptyButtons->addWidget(emptyOpenButton_);
+    emptyButtons->addWidget(emptyAddEventButton_);
     emptyButtons->addStretch(1);
     emptyLayout->addWidget(emptyLogo);
     emptyLayout->addWidget(emptyWordmark);
@@ -1110,6 +1134,10 @@ void MainWindow::initializeComponent() {
     // ---- Connections
     connect(menuFileNew_, &QAction::triggered, this, [this] { newDocument(); });
     connect(toolStripNew_, &QAction::triggered, this, [this] { newDocument(); });
+    connect(menuFileAddEvent_, &QAction::triggered, this, [this] { addEvent(); });
+    connect(editEvent_, &QAction::triggered, this, &MainWindow::editEvent);
+    connect(eventInfo_, &QAction::triggered, this, &MainWindow::showEventInfo);
+    connect(menuSettingsDatabaseFolder_, &QAction::triggered, this, [this] { AddEventForm::chooseDatabaseFolder(applicationSettings_, this); });
     connect(menuFileOpen_, &QAction::triggered, this, &MainWindow::openDocumentShowDialog);
     connect(toolStripOpen_, &QAction::triggered, this, &MainWindow::openDocumentShowDialog);
     connect(menuFileSave_, &QAction::triggered, this, &MainWindow::saveDocument);
@@ -1177,6 +1205,7 @@ void MainWindow::initializeComponent() {
     connect(routeStyleChevron_, &QToolButton::clicked, this, [this] { setRouteStyleExpanded(routeStyleBody_->isHidden()); });
     connect(emptyNewButton_, &QPushButton::clicked, toolStripNew_, &QAction::trigger);
     connect(emptyOpenButton_, &QPushButton::clicked, toolStripOpen_, &QAction::trigger);
+    connect(emptyAddEventButton_, &QPushButton::clicked, menuFileAddEvent_, &QAction::trigger);
     connect(toolStripZoom_->lineEdit(), &QLineEdit::returnPressed, this, [this] {
         updateZoom();
         toolStripZoom_->lineEdit()->selectAll();
@@ -1250,6 +1279,7 @@ void MainWindow::initializeComponent() {
 void MainWindow::retranslateUi() {
     menuFile_->setTitle(tr("&File"));
     menuFileNew_->setText(tr("&New..."));
+    menuFileAddEvent_->setText(tr("Add event..."));
     menuFileOpen_->setText(tr("&Open..."));
     menuFileSave_->setText(tr("&Save"));
     menuFileSaveAs_->setText(tr("Save &as..."));
@@ -1273,6 +1303,7 @@ void MainWindow::retranslateUi() {
     menuToolsOpenMultipleFilesInGoogleEarth_->setText(tr("Open &multiple QuickRoute files in Google Earth..."));
     menuSettings_->setTitle(tr("&Settings"));
     menuSettingsLanguage_->setText(tr("&Language..."));
+    menuSettingsDatabaseFolder_->setText(tr("Database folder..."));
     menuHelp_->setTitle(tr("&Help"));
     menuHelpHelp_->setText(tr("&Help..."));
     menuHelpAbout_->setText(tr("&About..."));
@@ -1280,6 +1311,8 @@ void MainWindow::retranslateUi() {
 
     toolStripNew_->setToolTip(tr("New (Ctrl+N)"));
     toolStripOpen_->setToolTip(tr("Open (Ctrl+O)"));
+    editEvent_->setText(tr("Edit event"));
+    eventInfo_->setText(tr("Event information"));
     toolStripSave_->setToolTip(tr("Save (Ctrl+S)"));
     toolStripUndo_->setToolTip(tr("Undo (Ctrl+Z)"));
     toolStripRedo_->setToolTip(tr("Redo (Ctrl+Y)"));
@@ -1337,6 +1370,7 @@ void MainWindow::retranslateUi() {
     lapHistogramBinWidthLabel_->setText(tr("Bar width"));
     emptyNewButton_->setText(QString(tr("&New...")).remove('&').remove(QStringLiteral("...")));
     emptyOpenButton_->setText(QString(tr("&Open...")).remove('&').remove(QStringLiteral("...")));
+    emptyAddEventButton_->setText(QString(tr("Add event...")).remove(QStringLiteral("...")));
     exportLapHistogramImage_->setToolTip(tr("Export histogram"));
     lapHistogramBinWidth_->setToolTip(tr("Bar width"));
     setWindowTitle(QStringLiteral("FastRoute"));
@@ -1446,13 +1480,69 @@ void MainWindow::endWork() {
 void MainWindow::newDocument(const QString& routeFileName) {
     if (documentChanged_ && querySaveDocument() == QMessageBox::Cancel) return;
     CreateNewForm form(routeFileName, applicationSettings_, this);
+    initPersons(form);
+    if (form.exec() == QDialog::Accepted) showNewDocument(form);
+}
+
+void MainWindow::addEvent(const std::vector<QString>& files) {
+    if (documentChanged_ && querySaveDocument() == QMessageBox::Cancel) return;
+    AddEventForm eventForm(applicationSettings_, this);
+    // Once the window is open: reading a file may ask which activity to use.
+    if (!files.empty()) QTimer::singleShot(0, &eventForm, [&eventForm, files] { eventForm.addFiles(files); });
+    if (eventForm.exec() != QDialog::Accepted) return;
+    const database::CreatedEvent& event = eventForm.createdEvent();
+    // The open document may be in the folder that was renamed.
+    if (const DocumentPtr& doc = canvas_->document(); doc && !event.renamedFrom.isEmpty()) {
+        const QString path = QDir::fromNativeSeparators(doc->fileName());
+        if (path.startsWith(event.renamedFrom + '/', Qt::CaseInsensitive)) doc->setFileName(event.renamedTo + path.mid(event.renamedFrom.size()));
+    }
+    updateRecentDocumentsListInMenu();
+    CreateNewForm form(QString(), applicationSettings_, this);
+    initPersons(form);
+    form.setMapImageFileName(event.mapFile);
+    form.setRouteFileName(event.routeFile);
+    form.setImportedRoute(eventForm.importedRoute());
+    if (!form.importFiles()) return;
+    showNewDocument(form);
+    databaseDocumentFileName_ = event.documentFile;
+    updateUI();
+}
+
+QString MainWindow::eventFolder() const {
+    const DocumentPtr& doc = canvas_->document();
+    if (!doc) return QString();
+    const QString fileName = doc->fileName().isNull() ? databaseDocumentFileName_ : doc->fileName();
+    const QString folder = fileName.isEmpty() ? QString() : QFileInfo(fileName).absolutePath();
+    return database::isEventFolder(folder) ? folder : QString();
+}
+
+void MainWindow::editEvent() {
+    AddEventForm form(applicationSettings_, this);
+    if (form.editEvent(eventFolder())) form.exec();
+}
+
+void MainWindow::showEventInfo() {
+    database::EventInfo event;
+    try {
+        event = database::readEvent(eventFolder());
+    } catch (const fr::Exception& e) {
+        QMessageBox::critical(this, eventInfo_->text(), e.message());
+        return;
+    }
+    EventInfoForm(event, eventFolder(), this).exec();
+}
+
+void MainWindow::initPersons(CreateNewForm& form) {
     if (applicationSettings_->recentPersons().empty()) {
         auto person = std::make_shared<SessionPerson>();
         person->setName(qEnvironmentVariable("USERNAME", qEnvironmentVariable("USER")));
         applicationSettings_->addRecentPerson(person);
     }
     form.setPersons(applicationSettings_->recentPersons());
-    if (form.exec() != QDialog::Accepted) return;
+}
+
+void MainWindow::showNewDocument(const CreateNewForm& form) {
+    databaseDocumentFileName_.clear();
     beginWork();
     try {
         openingDocumentNow_ = true;
@@ -1590,6 +1680,7 @@ bool MainWindow::openDocumentWithFileName(const QString& fileNameIn, QuickRouteF
             rls->replaceAutomaticMonochromeColor();
         for (const auto& session : *document->sessions())
             for (const auto& [a, rls] : session->settings()->routeLineSettingsCollection()) rls->replaceAutomaticMonochromeColor();
+        databaseDocumentFileName_.clear();
         canvas_->setDocument(document);
         canvas_->setCurrentSession((*document->sessions())[0]);
         SessionCollection selected;
@@ -1643,7 +1734,9 @@ void MainWindow::populateSessionList() {
 
 void MainWindow::saveDocument() {
     if (!canvas_->document()) return;
-    if (canvas_->document()->fileName().isNull() || canvas_->document()->fileFormat() != QuickRouteFileFormat::Qrt)
+    if (canvas_->document()->fileName().isNull() && !databaseDocumentFileName_.isEmpty() && !QFileInfo::exists(databaseDocumentFileName_))
+        saveDocumentWithFileName(databaseDocumentFileName_);
+    else if (canvas_->document()->fileName().isNull() || canvas_->document()->fileFormat() != QuickRouteFileFormat::Qrt)
         saveDocumentShowDialog();
     else
         saveDocumentWithFileName(canvas_->document()->fileName());
@@ -1655,6 +1748,7 @@ void MainWindow::saveDocumentShowDialog() {
     const QString proposal = (!doc->fileName().isNull() && doc->fileFormat() == QuickRouteFileFormat::Qrt) ? QFileInfo(doc->fileName()).fileName()
                                                                                                           : untitledDocumentFileNameProposal_;
     QString dir = !doc->fileName().isNull() ? QFileInfo(doc->fileName()).absolutePath()
+                  : !databaseDocumentFileName_.isEmpty() ? QFileInfo(databaseDocumentFileName_).absolutePath()
                                             : initialFolder(static_cast<int>(ApplicationSettings::FileDialogType::SaveDocument));
     int filterIndex = 1;
     const QString fileName = showFileDialog(true, Strings::SaveAsTitle(), Strings::FileFilter_QuickRouteFiles(), dir,
@@ -2097,6 +2191,9 @@ void MainWindow::updateUI() {
     menuViewRightPanelVisible_->setEnabled(hasDoc);
     menuViewBottomPanelVisible_->setEnabled(hasDoc);
     toolStripSave_->setEnabled(hasDoc);
+    const bool hasEvent = !eventFolder().isEmpty();
+    editEvent_->setVisible(hasEvent);
+    eventInfo_->setVisible(hasEvent);
     toolStripUndo_->setEnabled(!undoStack_.empty());
     toolStripRedo_->setEnabled(!redoStack_.empty());
     toolStripZoom_->setEnabled(hasDoc);
@@ -3199,8 +3296,37 @@ void MainWindow::openInGoogleEarthFromCommandLine(const QString& fileName) {
     QTimer::singleShot(0, qApp, &QApplication::quit);
 }
 
+namespace {
+bool isQuickRouteJpeg(const QString& fileName) {
+    try {
+        return io::QuickRouteJpegExtensionData::fromJpegFile(fileName) != nullptr;
+    } catch (const std::exception&) {
+        return false;
+    }
+}
+}  // namespace
+
 void MainWindow::handleDroppedFiles(const QMimeData* data) {
     DragDropManager manager;
+    // FastRoute: a map image or route starts "Add event"; a JPEG is a document only if it has QuickRoute data.
+    std::vector<QString> eventFiles;
+    QString document;
+    for (const QString& f : manager.getDroppedFileNames(data)) {
+        if (!QFileInfo(f).isFile()) continue;
+        if (f.endsWith(".qrt", Qt::CaseInsensitive) ||
+            ((f.endsWith(".jpg", Qt::CaseInsensitive) || f.endsWith(".jpeg", Qt::CaseInsensitive)) && isQuickRouteJpeg(f)))
+            document = f;
+        else if (AddEventForm::isSupportedFile(f))
+            eventFiles.push_back(f);
+    }
+    if (!document.isEmpty()) {
+        openDocumentWithFileName(document, true);
+        return;
+    }
+    if (!eventFiles.empty()) {
+        addEvent(eventFiles);
+        return;
+    }
     const auto names = manager.getDroppedFileNames(data, FileFormatManager::getQuickRouteFileExtensions());
     if (!names.empty())
         openDocumentWithFileName(names[0], true);
@@ -3209,14 +3335,18 @@ void MainWindow::handleDroppedFiles(const QMimeData* data) {
 }
 
 void MainWindow::dragEnterEvent(QDragEnterEvent* e) {
-    if (e->mimeData()->hasUrls()) e->acceptProposedAction();
+    if (!DragDropManager::hasFiles(e->mimeData())) return;
+    e->setDropAction(Qt::CopyAction);
+    e->accept();
 }
 
 void MainWindow::dropEvent(QDropEvent* e) {
-    e->acceptProposedAction();
+    e->setDropAction(Qt::CopyAction);
+    e->accept();
     // Defer so the drag source is released before modal dialogs show.
     auto* copy = new QMimeData();
-    copy->setUrls(e->mimeData()->urls());
+    if (e->mimeData()->hasUrls()) copy->setUrls(e->mimeData()->urls());
+    else copy->setText(e->mimeData()->text());
     QTimer::singleShot(0, this, [this, copy] {
         handleDroppedFiles(copy);
         delete copy;

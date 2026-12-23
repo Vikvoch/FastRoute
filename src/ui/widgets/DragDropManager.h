@@ -12,6 +12,8 @@ namespace fr::ui {
 
 class DragDropManager {
 public:
+    // FastRoute: whether a drag brings files: urls, or their paths as text (e.g. from an editor's file list).
+    static bool hasFiles(const QMimeData* data);
     // C# GetDroppedFileNames(DragEventArgs e, IEnumerable<string> allowedFileExtensions = null).
     // Local file drops (filtered by extension, case-insensitive), then a text drop that is a http url or an
     // existing file.

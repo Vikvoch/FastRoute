@@ -25,8 +25,9 @@ echo === Build
 call tools\build.cmd "%BUILD_DIR%" FastRoute Release || exit /b 1
 
 rem windeployqt (run by the install step) finds the MinGW runtime DLLs on the PATH.
-if not defined QT_ROOT set QT_ROOT=C:\Users\vikto\Qt
+if not defined QT_ROOT set "QT_ROOT=%USERPROFILE%\Qt"
 set "PATH=%QT_ROOT%\Tools\mingw1310_64\bin;%QT_ROOT%\6.8.3\mingw_64\bin;%PATH%"
+where cmake >nul 2>nul || set "PATH=%QT_ROOT%\Tools\CMake_64\bin;%PATH%"
 
 echo === Stage dist\FastRoute
 if exist dist\FastRoute rmdir /s /q dist\FastRoute

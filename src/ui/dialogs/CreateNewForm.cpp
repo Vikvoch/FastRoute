@@ -429,6 +429,11 @@ QString CreateNewForm::imageSizeLabelText() const {
 
 // --- event handlers ------------------------------------------------------------------------------------------
 
+bool CreateNewForm::importFiles() {
+    okClick();
+    return accepted_;
+}
+
 void CreateNewForm::okClick() {
     if (import() == QDialog::Accepted) {
         accepted_ = true;
@@ -615,6 +620,40 @@ QDialog::DialogCode CreateNewForm::import() {
         QMessageBox::critical(this, Strings::InvalidRoute(), Strings::RouteFileDoesNotExist());
         return QDialog::Rejected;
     }
+    ImportResultPtr result = importedRoute_;
+    QDialog::DialogCode dialogResult = QDialog::Accepted;
+    if (!result) dialogResult = importRoute(result);
+    if (dialogResult != QDialog::Accepted) return dialogResult;
+
+    try {
+        map_.reset();
+        if (mapText.isEmpty()) {
+            QImage image(1500, 1500, QImage::Format_ARGB32_Premultiplied);
+            image.fill(Qt::white);
+            map_ = std::make_shared<Map>(image);
+        } else if (!imageHasBeenTransformed()) {
+            createMapAndSetInitialTransformations();
+        } else {
+            map_ = std::make_shared<Map>(transformedImage_.copy());
+        }
+        // FastRoute: the original continued with a null map (and crashed later) when the image could not be read.
+        if (!map_ || map_->image().isNull()) throw Exception(Strings::InvalidMapImage());
+    } catch (const fr::Exception& e) {
+        unsetCursor();
+        showExceptionMessage(this, e.message(), Strings::InvalidMapImage());
+        return QDialog::Rejected;
+    } catch (const std::exception& e) {
+        unsetCursor();
+        showExceptionMessage(this, QString::fromLocal8Bit(e.what()), Strings::InvalidMapImage());
+        return QDialog::Rejected;
+    }
+    importResult_ = result;
+    if (!mapText.isEmpty()) applicationSettings_->addRecentMapImageFileName(mapText);
+    if (routeFromFile_->isChecked()) applicationSettings_->addRecentRouteFileName(routeFileName_->currentText());
+    return dialogResult;
+}
+
+QDialog::DialogCode CreateNewForm::importRoute(ImportResultPtr& result) {
     IRouteImporterPtr routeImporter;
     if (routeFromFile_->isChecked()) {
         const int index = routeFileFormatComboBox_->currentIndex();
@@ -667,7 +706,7 @@ QDialog::DialogCode CreateNewForm::import() {
         r->setErrorMessage(exceptionMessageOf(std::current_exception()));
     }
     if (!routeImporter->importResult()) routeImporter->setImportResult(std::make_shared<ImportResult>());
-    const ImportResultPtr result = routeImporter->importResult();
+    result = routeImporter->importResult();
     if (!result->succeeded()) {
         switch (result->error()) {
             case ImportError::NoWaypoints: result->setErrorMessage(Strings::RouteImportError_NoWaypoints()); break;
@@ -680,33 +719,7 @@ QDialog::DialogCode CreateNewForm::import() {
                                    result->errorMessage().isEmpty() ? Strings::RouteImportError_NoWaypoints() : result->errorMessage());
         return QDialog::Rejected;
     }
-
-    try {
-        map_.reset();
-        if (mapText.isEmpty()) {
-            QImage image(1500, 1500, QImage::Format_ARGB32_Premultiplied);
-            image.fill(Qt::white);
-            map_ = std::make_shared<Map>(image);
-        } else if (!imageHasBeenTransformed()) {
-            createMapAndSetInitialTransformations();
-        } else {
-            map_ = std::make_shared<Map>(transformedImage_.copy());
-        }
-        // FastRoute: the original continued with a null map (and crashed later) when the image could not be read.
-        if (!map_ || map_->image().isNull()) throw Exception(Strings::InvalidMapImage());
-    } catch (const fr::Exception& e) {
-        unsetCursor();
-        showExceptionMessage(this, e.message(), Strings::InvalidMapImage());
-        return QDialog::Rejected;
-    } catch (const std::exception& e) {
-        unsetCursor();
-        showExceptionMessage(this, QString::fromLocal8Bit(e.what()), Strings::InvalidMapImage());
-        return QDialog::Rejected;
-    }
-    importResult_ = result;
-    if (!mapText.isEmpty()) applicationSettings_->addRecentMapImageFileName(mapText);
-    if (routeFromFile_->isChecked()) applicationSettings_->addRecentRouteFileName(routeFileName_->currentText());
-    return dialogResult;
+    return QDialog::Accepted;
 }
 
 QString CreateNewForm::localMapFileName() {

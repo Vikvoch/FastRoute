@@ -54,6 +54,12 @@ public:
     // Returns nullptr if the dialog was not accepted.
     DocumentPtr document(const DocumentSettingsPtr& settings = nullptr) const;
 
+    // FastRoute: OK without showing the dialog, for files chosen elsewhere (setMapImageFileName, setRouteFileName).
+    // False if the import failed (the error has been shown).
+    bool importFiles();
+    // FastRoute: uses this result instead of reading the route file (again), so that an activity is chosen only once.
+    void setImportedRoute(const importers::ImportResultPtr& result) { importedRoute_ = result; }
+
     // FastRoute: PDF map options (only used when the map image is a PDF). Page is 1-based.
     int pdfPage() const;
     void setPdfPage(int page);
@@ -91,6 +97,7 @@ private:
     void imageLoaded(const LoadedEventArgs& e);
 
     QDialog::DialogCode import();
+    QDialog::DialogCode importRoute(importers::ImportResultPtr& result);
     void createMapAndSetInitialTransformations();
     void updateUI();
     bool searchForGPSDevices();
@@ -143,6 +150,7 @@ private:
 
     MapPtr map_;
     importers::ImportResultPtr importResult_;
+    importers::ImportResultPtr importedRoute_;
     TransformationPtr initialTransformation_;
 
     QImage transformedImage_;

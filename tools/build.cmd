@@ -14,7 +14,7 @@ if "%TARGET%"=="" set TARGET=all
 set CONFIG=%~3
 if "%CONFIG%"=="" set CONFIG=Release
 
-if not defined QT_ROOT set QT_ROOT=C:\Users\vikto\Qt
+if not defined QT_ROOT set "QT_ROOT=%USERPROFILE%\Qt"
 set QT_VERSION=6.8.3
 if not defined FR_TOOLCHAIN (
   if exist "%QT_ROOT%\%QT_VERSION%\mingw_64" (set FR_TOOLCHAIN=mingw) else (set FR_TOOLCHAIN=msvc)
@@ -27,6 +27,9 @@ if /i "%FR_TOOLCHAIN%"=="mingw" (
   if not defined VSINSTALLDIR call "C:\Program Files\Microsoft Visual Studio\2022\Community\VC\Auxiliary\Build\vcvars64.bat" >nul
   set QT_KIT=%QT_ROOT%\%QT_VERSION%\msvc2022_64
 )
+rem Fall back to the CMake and Ninja that come with Qt when they are not on PATH.
+where cmake >nul 2>nul || set "PATH=%QT_ROOT%\Tools\CMake_64\bin;%PATH%"
+where ninja >nul 2>nul || set "PATH=%QT_ROOT%\Tools\Ninja;%PATH%"
 cd /d "%~dp0.."
 
 if not exist "%BUILD_DIR%\build.ninja" (

@@ -189,6 +189,7 @@ private slots:
         ApplicationSettings a;
         a.setHistogramHeight(150);
         a.setWindowSize(QSize(1024, 768));
+        a.setDatabaseFolder("C:/databáze");
         a.setWindowLocation(QPoint(10, 20));
         a.setWindowState(FormWindowState::Maximized);
         a.setUiCulture("sv-SE");
@@ -218,6 +219,7 @@ private slots:
         QVERIFY(b);
         QCOMPARE(b->histogramHeight(), 150);
         QCOMPARE(b->windowSize(), QSize(1024, 768));
+        QCOMPARE(b->databaseFolder(), QString("C:/databáze"));
         QCOMPARE(b->windowLocation(), QPoint(10, 20));
         QCOMPARE(b->windowState(), FormWindowState::Maximized);
         QCOMPARE(b->uiCulture(), QString("sv-SE"));

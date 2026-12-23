@@ -39,6 +39,7 @@ class RoutePropertyCacheManager;
 namespace fr::ui {
 
 class ColorRangeIntervalSlider;
+class CreateNewForm;
 class LineGraphControl;
 class ScrollableLabel;
 class LapGridModel;
@@ -94,6 +95,15 @@ private:
     bool updatingUINow() const { return updatingUINowCounter_ > 0; }
 
     void newDocument(const QString& routeFileName = QString());
+    void initPersons(CreateNewForm& form);
+    // Shows the document of an accepted form.
+    void showNewDocument(const CreateNewForm& form);
+    // FastRoute: adds an event to the event database and opens its map and route.
+    void addEvent(const std::vector<QString>& files = {});
+    // FastRoute: the folder of the open document if it has an event.json, otherwise empty.
+    QString eventFolder() const;
+    void editEvent();
+    void showEventInfo();
     void initColorRangeIntervals();
     static std::vector<double> getAutoAdjustColorRangeIntervalPercentages(WaypointAttribute attribute);
     void openDocumentShowDialog();
@@ -232,6 +242,7 @@ private:
     QWidget* emptyState_ = nullptr;
     QPushButton* emptyNewButton_ = nullptr;
     QPushButton* emptyOpenButton_ = nullptr;
+    QPushButton* emptyAddEventButton_ = nullptr;
     QFrame* routeStyleCard_ = nullptr;
     QToolButton* routeStyleToggle_ = nullptr;
     QToolButton* routeStyleChevron_ = nullptr;
@@ -310,6 +321,9 @@ private:
     QMenu* menuSettings_ = nullptr;
     QMenu* menuHelp_ = nullptr;
     QAction* menuFileNew_ = nullptr;
+    QAction* menuFileAddEvent_ = nullptr;  // FastRoute
+    QAction* editEvent_ = nullptr;         // FastRoute
+    QAction* eventInfo_ = nullptr;        // FastRoute
     QAction* menuFileOpen_ = nullptr;
     QAction* menuFileSave_ = nullptr;
     QAction* menuFileSaveAs_ = nullptr;
@@ -331,6 +345,7 @@ private:
     QAction* menuToolsOpenInGoogleEarth_ = nullptr;
     QAction* menuToolsOpenMultipleFilesInGoogleEarth_ = nullptr;
     QAction* menuSettingsLanguage_ = nullptr;
+    QAction* menuSettingsDatabaseFolder_ = nullptr;  // FastRoute
     QAction* menuHelpHelp_ = nullptr;
     QAction* menuHelpAbout_ = nullptr;
     QAction* menuHelpCheckForUpdates_ = nullptr;  // FastRoute
@@ -339,6 +354,8 @@ private:
 
     // State
     QString untitledDocumentFileNameProposal_;
+    // FastRoute: where the first Save of a new database event goes, without asking; empty for other documents.
+    QString databaseDocumentFileName_;
     bool documentChanged_ = false;
     ColorfulHistogramPtr lapHistogram_;
     std::vector<LapInfoPtr> lapInfoList_;

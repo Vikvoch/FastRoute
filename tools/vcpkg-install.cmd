@@ -4,7 +4,7 @@ rem Toolchain selection matches tools\build.cmd: MinGW when the Qt mingw_64 kit 
 rem (needs a standalone vcpkg: set VCPKG_ROOT, default C:\vcpkg), MSVC otherwise.
 rem No ( ) blocks: cmd expands %VAR% for a whole block before any set inside it runs.
 setlocal
-if not defined QT_ROOT set QT_ROOT=C:\Users\vikto\Qt
+if not defined QT_ROOT set "QT_ROOT=%USERPROFILE%\Qt"
 set QT_VERSION=6.8.3
 if not defined FR_TOOLCHAIN if exist "%QT_ROOT%\%QT_VERSION%\mingw_64" set FR_TOOLCHAIN=mingw
 if not defined FR_TOOLCHAIN set FR_TOOLCHAIN=msvc

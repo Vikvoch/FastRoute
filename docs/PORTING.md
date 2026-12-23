@@ -2,9 +2,9 @@
 
 FastRoute is a faithful re-implementation of QuickRoute in modern C++ with Qt 6 Widgets.
 Behaviour must match the original (same algorithms, same numbers, same file
-compatibility). The decompiled original is the specification:
+compatibility). The original C# source is the specification:
 
-    C:\Users\vikto\AppData\Local\Temp\claude\e1d751d9bb8e8c22\ccfa1a92-5e66-427b-bce8-05da74b13a68\scratchpad\decomp\
+    https://github.com/matstroeng/quickroute
       QuickRoute.BusinessEntities\   core model, importers, exporters, route properties
       QuickRoute\                    main UI (QuickRoute.UI.*), forms
       QuickRoute.Controls\           canvas, sliders, graph controls
@@ -29,11 +29,11 @@ Always use your OWN build directory (several workers build in parallel). Sources
 Tests: add `tests\test_<module>.cpp` (QtTest, `QTEST_MAIN`, `#include "test_<module>.moc"`); each file
 becomes its own executable `test_<module>`. Use the `FR_TESTDATA_DIR` macro to locate test files.
 Build with `tools\build.cmd <dir> test_<module>`, run with Qt on PATH:
-`cmd /c "set PATH=C:\Users\vikto\Qt\6.8.3\msvc2022_64\bin;%PATH% && <dir>\test_<module>.exe"`.
+`cmd /c "set PATH=%USERPROFILE%\Qt\6.8.3\mingw_64\bin;%USERPROFILE%\Qt\Tools\mingw1310_64\bin;%PATH% && <dir>\test_<module>.exe"`.
 
 Do NOT run git commands that change state (commit, add, checkout, reset, stash) — the lead integrates and commits.
 Only create/modify files inside the directories assigned to you (plus `core/Fwd.h` additions and your own tests).
-Compiler: MSVC 2022 (C++20), Qt 6.8.3 at C:\Users\vikto\Qt\6.8.3\msvc2022_64.
+Compiler: MinGW 13.1 by default, or MSVC 2022 (C++20); Qt 6.8.3 under `QT_ROOT` (default `%USERPROFILE%\Qt`).
 Test data (personal files, git-ignored): `testdata\` (.qrt, QuickRoute .jpg, .gpx, .tcx, .fit).
 
 ## Directory / namespace mapping

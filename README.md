@@ -35,7 +35,8 @@ tools\build.cmd
 build\FastRoute.exe
 ```
 
-Qt is expected under `QT_ROOT` (default `C:\Users\vikto\Qt`). Run the tests with
+Qt is expected under `QT_ROOT` (default `%USERPROFILE%\Qt`). CMake and Ninja are taken from its
+`Tools` folder when they are not on the PATH. Run the tests with
 `ctest --test-dir build --output-on-failure`.
 
 ## Packaging and releases (Windows)

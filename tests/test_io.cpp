@@ -353,6 +353,7 @@ private slots:
         const QByteArray id = quickRouteJpegIdentifier();
         for (const QString& path : files) {
             const QByteArray jpeg = readFile(path);
+            if (!jpeg.contains("QuickRoute")) continue;  // an ordinary map image
             QVERIFY(hasJfifHeader(jpeg));
             auto segs = JpegSegments::parse(jpeg);
             QVERIFY(segs.has_value());
@@ -394,6 +395,7 @@ private slots:
         if (files.isEmpty()) QSKIP("no .jpg test data");
         for (const QString& path : files) {
             const QByteArray jpeg = readFile(path);
+            if (!jpeg.contains("QuickRoute")) continue;  // an ordinary map image
             const auto exif = ExifData::fromJpeg(jpeg);
             QVERIFY(exif.has_value());
             QVERIFY(exif->bigEndian());  // GDI+ writes Motorola byte order

@@ -71,6 +71,10 @@ void ApplicationSettingsEditor::populate() {
         boolProperty(QStringLiteral("BottomPanelVisible"), [s] { return s->bottomPanelVisible(); }, [s](bool v) { s->setBottomPanelVisible(v); });
         boolProperty(QStringLiteral("CheckForUpdates"), [s] { return s->checkForUpdates(); }, [s](bool v) { s->setCheckForUpdates(v); });
         properties_.push_back({QStringLiteral("DefaultDocumentSettings"), [] { return QVariant(QStringLiteral("DocumentSettings")); }, nullptr});
+        properties_.push_back({QStringLiteral("DatabaseFolder"), [s] { return QVariant(s->databaseFolder()); }, [s](const QVariant& v) {
+                                   s->setDatabaseFolder(v.toString());
+                                   return true;
+                               }});
         properties_.push_back({QStringLiteral("DontRemindAboutVersions"), [s] { return QVariant(collectionString(s->dontRemindAboutVersions())); }, nullptr});
         doubleProperty(QStringLiteral("ExportImagePercentualImageSize"), [s] { return s->exportImagePercentualImageSize(); },
                        [s](double v) { s->setExportImagePercentualImageSize(v); });

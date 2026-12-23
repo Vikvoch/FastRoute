@@ -22,6 +22,10 @@
     <file alias="icons/svg/columns_on.svg">icons/svg/columns_on.svg</file>
     <file alias="icons/svg/gear.svg">icons/svg/gear.svg</file>
     <file alias="icons/svg/gear_on.svg">icons/svg/gear_on.svg</file>
+    <file alias="icons/svg/event.svg">icons/svg/event.svg</file>
+    <file alias="icons/svg/event_on.svg">icons/svg/event_on.svg</file>
+    <file alias="icons/svg/edit.svg">icons/svg/edit.svg</file>
+    <file alias="icons/svg/edit_on.svg">icons/svg/edit_on.svg</file>
     <file alias="icons/svg/export.svg">icons/svg/export.svg</file>
     <file alias="icons/svg/export_on.svg">icons/svg/export_on.svg</file>
     <file alias="icons/svg/fit.svg">icons/svg/fit.svg</file>

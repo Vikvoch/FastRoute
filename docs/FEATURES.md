@@ -15,6 +15,11 @@ the real main window). Unticked items are implemented but not yet verified end t
 - [ ] Multiple sessions per document: import routes (Import routes…), session list with visibility checkboxes, per-session settings
 - [x] Undo / redo of all editing actions
 
+## Event database
+- [x] NEW: Add event: map + route file (all route formats), details from ORIS, event folder with `event.json` in the database folder
+- [x] NEW: Edit event / Event information buttons when the document's folder has an `event.json`
+- [x] NEW: Map images and route files dropped on the main window start Add event
+
 ## Map sources
 - [x] Images: jpg/jpeg, gif, png, tif/tiff, bmp (original) + webp
 - [ ] Map taken from an existing `.qrt` or QuickRoute `.jpg`

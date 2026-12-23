@@ -7,6 +7,24 @@
 
 namespace fr::ui {
 
+namespace {
+
+// Existing files given as text, one path or file: url per line.
+std::vector<QString> filesInText(const QMimeData* data) {
+    std::vector<QString> files;
+    if (!data->hasText()) return files;
+    for (QString line : data->text().split(QLatin1Char('\n'), Qt::SkipEmptyParts)) {
+        line = line.trimmed();
+        if (line.startsWith(QLatin1String("file:"), Qt::CaseInsensitive)) line = QUrl(line).toLocalFile();
+        if (QFileInfo(line).isAbsolute() && QFileInfo(line).isFile()) files.push_back(QDir::toNativeSeparators(line));
+    }
+    return files;
+}
+
+}  // namespace
+
+bool DragDropManager::hasFiles(const QMimeData* data) { return data && (data->hasUrls() || !filesInText(data).empty()); }
+
 std::vector<QString> DragDropManager::getDroppedFileNames(const QMimeData* data,
                                                           const std::optional<std::vector<QString>>& allowedFileExtensions) const {
     std::vector<QString> list;
@@ -27,6 +45,7 @@ std::vector<QString> DragDropManager::getDroppedFileNames(const QMimeData* data,
             }
         }
     }
+    if (list.empty() && !data->hasUrls()) list = filterFileNamesByExtension(filesInText(data), allowedFileExtensions);
     if (list.empty() && data->hasText()) {
         const QString text = data->text();
         if (text.startsWith("http") || QFileInfo::exists(text)) list.push_back(text);

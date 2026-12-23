@@ -115,6 +115,10 @@ public:
     const QString& lastUpdateCheck() const { return lastUpdateCheck_; }
     void setLastUpdateCheck(const QString& v) { lastUpdateCheck_ = v; }
 
+    // FastRoute: the event database (core/EventDatabase.h), empty until chosen.
+    const QString& databaseFolder() const { return databaseFolder_; }
+    void setDatabaseFolder(const QString& v) { databaseFolder_ = v; }
+
     std::map<FileDialogType, QString>& initialFolders() { return initialFolders_; }
     const std::map<FileDialogType, QString>& initialFolders() const { return initialFolders_; }
     void setInitialFolders(const std::map<FileDialogType, QString>& v) { initialFolders_ = v; }
@@ -177,6 +181,7 @@ private:
     std::vector<QString> dontRemindAboutVersions_;
     bool checkForUpdates_ = true;
     QString lastUpdateCheck_;
+    QString databaseFolder_;
     std::map<FileDialogType, QString> initialFolders_;
     QJsonObject exportRouteDataSettingsJson_;
     SelectableRoutePropertyTypeNameCollection lapPropertyTypes_;

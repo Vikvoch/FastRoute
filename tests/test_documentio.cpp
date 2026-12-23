@@ -149,6 +149,7 @@ private slots:
         QTemporaryDir tmp;
         for (const QString& path : files) {
             const QByteArray bytes = readFile(path);
+            if (!bytes.contains("QuickRoute")) continue;  // an ordinary map image
             const auto rect = io::quickRouteJpegMapRect(bytes);
             QVERIFY(rect.has_value());
             QCOMPARE(Document::getFileFormat(path), QuickRouteFileFormat::Jpeg);
