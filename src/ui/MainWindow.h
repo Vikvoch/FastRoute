@@ -6,6 +6,7 @@
 #include <optional>
 #include <vector>
 
+#include "core/EventDatabase.h"
 #include "core/Foundation.h"
 #include "core/Fwd.h"
 #include "ui/widgets/Canvas.h"
@@ -102,6 +103,8 @@ private:
     void addEvent(const std::vector<QString>& files = {});
     // FastRoute: the folder of the open document if it has an event.json, otherwise empty.
     QString eventFolder() const;
+    // FastRoute: what is known about the open document's event without an event.json.
+    database::EventInfo documentEventInfo() const;
     void editEvent();
     void showEventInfo();
     void initColorRangeIntervals();
@@ -356,6 +359,9 @@ private:
     QString untitledDocumentFileNameProposal_;
     // FastRoute: where the first Save of a new database event goes, without asking; empty for other documents.
     QString databaseDocumentFileName_;
+    // FastRoute: names of the files a new document was made from; empty for opened documents.
+    QString mapSourceName_;
+    QString routeSourceName_;
     bool documentChanged_ = false;
     ColorfulHistogramPtr lapHistogram_;
     std::vector<LapInfoPtr> lapInfoList_;

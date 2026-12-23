@@ -741,7 +741,7 @@ void MainWindow::initializeComponent() {
     toolStrip_->addWidget(exportButton_);
     toolStrip_->addSeparator();
     toolStrip_->addActions({toolStripUndo_, toolStripRedo_, menuEditChangeStartTime_});
-    // Shown when the document's folder has an event.json.
+    // For the event.json in the document's folder; editing creates it if there is none.
     editEvent_ = new QAction(theme::icon("edit"), QString(), this);
     editEvent_->setObjectName("editEvent");
     eventInfo_ = new QAction(theme::icon("info"), QString(), this);
@@ -1517,19 +1517,50 @@ QString MainWindow::eventFolder() const {
 }
 
 void MainWindow::editEvent() {
+    if (!canvas_->document()) return;
     AddEventForm form(applicationSettings_, this);
-    if (form.editEvent(eventFolder())) form.exec();
+    if (const QString folder = eventFolder(); !folder.isEmpty()) {
+        if (form.editEvent(folder)) form.exec();
+        return;
+    }
+    const QString documentName = canvas_->document()->fileName();
+    form.describeEvent(documentEventInfo(), mapSourceName_.isEmpty() ? documentName : mapSourceName_, [this] {
+        // event.json belongs next to the document, so that has to be saved first.
+        if (canvas_->document()->fileName().isNull()) saveDocument();
+        const QString fileName = canvas_->document()->fileName();
+        return fileName.isEmpty() ? QString() : QFileInfo(fileName).absolutePath();
+    });
+    form.exec();
+    updateUI();
+}
+
+database::EventInfo MainWindow::documentEventInfo() const {
+    database::EventInfo info;
+    info.mapFile = mapSourceName_;
+    info.routeFile = routeSourceName_;
+    const DocumentPtr& doc = canvas_->document();
+    if (!doc || !doc->sessions() || doc->sessions()->count() == 0) return info;
+    const RoutePtr& route = (*doc->sessions())[0]->route();
+    if (const WaypointPtr first = route ? route->firstWaypoint() : nullptr) {
+        info.startTime = first->time().toLocalTime().toQDateTime();
+        info.date = info.startTime.date();
+        info.startPosition = first->longLat();
+    }
+    return info;
 }
 
 void MainWindow::showEventInfo() {
-    database::EventInfo event;
+    if (!canvas_->document()) return;
+    database::EventInfo event = documentEventInfo();
+    QString folder = eventFolder();
     try {
-        event = database::readEvent(eventFolder());
+        if (!folder.isEmpty()) event = database::readEvent(folder);
+        else if (const QString fileName = canvas_->document()->fileName(); !fileName.isEmpty()) folder = QFileInfo(fileName).absolutePath();
     } catch (const fr::Exception& e) {
         QMessageBox::critical(this, eventInfo_->text(), e.message());
         return;
     }
-    EventInfoForm(event, eventFolder(), this).exec();
+    EventInfoForm(event, folder, this).exec();
 }
 
 void MainWindow::initPersons(CreateNewForm& form) {
@@ -1543,6 +1574,8 @@ void MainWindow::initPersons(CreateNewForm& form) {
 
 void MainWindow::showNewDocument(const CreateNewForm& form) {
     databaseDocumentFileName_.clear();
+    mapSourceName_ = QFileInfo(form.mapImageFileName()).fileName();
+    routeSourceName_ = QFileInfo(form.routeFileName()).fileName();
     beginWork();
     try {
         openingDocumentNow_ = true;
@@ -1681,6 +1714,8 @@ bool MainWindow::openDocumentWithFileName(const QString& fileNameIn, QuickRouteF
         for (const auto& session : *document->sessions())
             for (const auto& [a, rls] : session->settings()->routeLineSettingsCollection()) rls->replaceAutomaticMonochromeColor();
         databaseDocumentFileName_.clear();
+        mapSourceName_.clear();
+        routeSourceName_.clear();
         canvas_->setDocument(document);
         canvas_->setCurrentSession((*document->sessions())[0]);
         SessionCollection selected;
@@ -2191,9 +2226,8 @@ void MainWindow::updateUI() {
     menuViewRightPanelVisible_->setEnabled(hasDoc);
     menuViewBottomPanelVisible_->setEnabled(hasDoc);
     toolStripSave_->setEnabled(hasDoc);
-    const bool hasEvent = !eventFolder().isEmpty();
-    editEvent_->setVisible(hasEvent);
-    eventInfo_->setVisible(hasEvent);
+    editEvent_->setVisible(hasDoc);
+    eventInfo_->setVisible(hasDoc);
     toolStripUndo_->setEnabled(!undoStack_.empty());
     toolStripRedo_->setEnabled(!redoStack_.empty());
     toolStripZoom_->setEnabled(hasDoc);

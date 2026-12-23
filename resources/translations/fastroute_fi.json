@@ -34,6 +34,7 @@
  "Searching ORIS...": "Haetaan ORISista...",
  "Skip this version": "Ohita tämä versio",
  "The database folder does not exist.": "Tietokantakansiota ei ole olemassa.",
+ "The folder already has an event. Replace it?\n%1": "Kansiossa on jo kilpailu. Korvataanko se?\n%1",
  "The route file has no route with times: %1": "Reittitiedostossa ei ole reittiä, jossa on ajat: %1",
  "The update could not be downloaded.": "Päivitystä ei voitu ladata.",
  "Update now": "Päivitä nyt",

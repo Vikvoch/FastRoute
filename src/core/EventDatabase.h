@@ -31,7 +31,7 @@ struct EventInfo {
     QString region;
     QString mapName;
     QString category;
-    QString mapFile;    // file names inside the event folder
+    QString mapFile;    // file names; of an event added with createEvent, inside its folder
     QString routeFile;
     QString orisId;     // empty if the event is not from ORIS
 
@@ -47,6 +47,8 @@ bool isEventFolder(const QString& folder);
 // EventInfo does not know or that has not changed; the folder and its files keep their names.
 EventInfo readEvent(const QString& folder);
 void saveEvent(const QString& folder, const EventInfo& info);
+// Writes a new event.json, replacing an existing one; throws fr::Exception.
+void writeEvent(const QString& folder, const EventInfo& info);
 
 // Replaces characters that are not allowed in Windows file names and removes trailing dots and spaces.
 QString sanitizeFileName(const QString& name);

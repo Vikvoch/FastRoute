@@ -17,7 +17,7 @@ the real main window). Unticked items are implemented but not yet verified end t
 
 ## Event database
 - [x] NEW: Add event: map + route file (all route formats), details from ORIS, event folder with `event.json` in the database folder
-- [x] NEW: Edit event / Event information buttons when the document's folder has an `event.json`
+- [x] NEW: Edit event / Event information buttons; for a document without an `event.json`, Edit creates it next to the `.qrt`
 - [x] NEW: Map images and route files dropped on the main window start Add event
 
 ## Map sources

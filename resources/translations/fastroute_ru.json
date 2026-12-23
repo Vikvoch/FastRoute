@@ -34,6 +34,7 @@
  "Searching ORIS...": "Поиск в ORIS...",
  "Skip this version": "Пропустить эту версию",
  "The database folder does not exist.": "Папка базы данных не существует.",
+ "The folder already has an event. Replace it?\n%1": "В папке уже есть соревнование. Заменить?\n%1",
  "The route file has no route with times: %1": "В файле нет маршрута со временем: %1",
  "The update could not be downloaded.": "Не удалось загрузить обновление.",
  "Update now": "Обновить сейчас",

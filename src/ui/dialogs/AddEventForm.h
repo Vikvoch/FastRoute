@@ -11,6 +11,7 @@
 #include <QDialog>
 #include <QSet>
 
+#include <functional>
 #include <vector>
 
 class QComboBox;
@@ -31,6 +32,9 @@ public:
     // Edits the event.json of the folder instead of adding an event. False if it cannot be read (the error has
     // been shown).
     bool editEvent(const QString& folder);
+    // Describes an open file that has no event.json. `folder` is asked for on Save and says where to write it;
+    // an empty folder keeps the window open. `mapName` is the file name the map name and category are taken from.
+    void describeEvent(const database::EventInfo& info, const QString& mapName, const std::function<QString()>& folder);
 
     // Whether the file can be a map image or a route.
     static bool isSupportedFile(const QString& fileName);
@@ -64,6 +68,8 @@ private:
     void updateUi();
     bool editing() const { return !editFolder_.isEmpty(); }
     void create();
+    bool describing() const { return static_cast<bool>(describedFolder_); }
+    void hideAddOnly();
     void saveChanges();
 
     ApplicationSettingsPtr applicationSettings_;
@@ -78,6 +84,7 @@ private:
     std::optional<LongLat> startPosition_;
     QString message_;
     database::CreatedEvent createdEvent_;
+    std::function<QString()> describedFolder_;  // describeEvent() only
     // Editing only:
     QString editFolder_;
     database::EventInfo original_;

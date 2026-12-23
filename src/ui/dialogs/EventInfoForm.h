@@ -1,5 +1,5 @@
-// FastRoute: "Event information" (no counterpart in QuickRoute): shows the event.json of the open document's
-// folder, including the names of the map and route files.
+// FastRoute: "Event information" (no counterpart in QuickRoute): shows the event of the open document (its
+// folder's event.json, or what the route tells), including the names of the map and route files.
 #pragma once
 
 #include "core/EventDatabase.h"

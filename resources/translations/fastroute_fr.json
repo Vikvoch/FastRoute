@@ -34,6 +34,7 @@
  "Searching ORIS...": "Recherche dans ORIS...",
  "Skip this version": "Ignorer cette version",
  "The database folder does not exist.": "Le dossier de la base de données n'existe pas.",
+ "The folder already has an event. Replace it?\n%1": "Le dossier contient déjà une course. La remplacer ?\n%1",
  "The route file has no route with times: %1": "Le fichier ne contient pas d'itinéraire avec des temps : %1",
  "The update could not be downloaded.": "La mise à jour n'a pas pu être téléchargée.",
  "Update now": "Mettre à jour maintenant",

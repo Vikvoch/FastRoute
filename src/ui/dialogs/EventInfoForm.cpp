@@ -43,7 +43,7 @@ EventInfoForm::EventInfoForm(const database::EventInfo& event, const QString& fo
         grid->addWidget(line, grid->rowCount(), 0, 1, 2);
     };
 
-    QString date = QLocale().toString(event.date, QLocale::ShortFormat);
+    QString date = event.date.isValid() ? QLocale().toString(event.date, QLocale::ShortFormat) : QString();
     if (event.startTime.isValid()) date += QStringLiteral("  ") + event.startTime.time().toString(QStringLiteral("H:mm"));
 
     addValue(tr("Map"), event.mapFile, "mapFile");

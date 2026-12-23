@@ -34,6 +34,7 @@
  "Searching ORIS...": "Ieškoma ORIS...",
  "Skip this version": "Praleisti šią versiją",
  "The database folder does not exist.": "Duomenų bazės aplankas neegzistuoja.",
+ "The folder already has an event. Replace it?\n%1": "Aplanke jau yra varžybos. Pakeisti?\n%1",
  "The route file has no route with times: %1": "Faile nėra maršruto su laikais: %1",
  "The update could not be downloaded.": "Nepavyko atsisiųsti naujinimo.",
  "Update now": "Atnaujinti dabar",

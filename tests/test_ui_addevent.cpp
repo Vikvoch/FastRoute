@@ -4,6 +4,7 @@
 
 #include <QComboBox>
 #include <QDateEdit>
+#include <QFileDialog>
 #include <QLabel>
 #include <QLineEdit>
 #include <QMessageBox>
@@ -24,6 +25,7 @@
 #include "ui/MainWindow.h"
 #include "ui/Theme.h"
 #include "ui/dialogs/AddEventForm.h"
+#include "ui/dialogs/CreateNewForm.h"
 #include "ui/dialogs/EventInfoForm.h"
 #include "ui/widgets/Canvas.h"
 
@@ -419,6 +421,78 @@ private slots:
         });
         o["orisId"] = QJsonValue();
         QCOMPARE(read(), o);
+    }
+
+    // A file made with New has no event: Edit creates event.json next to the .qrt, saving that first.
+    void addsAnEventToAnOpenFile() {
+        const auto action = [this](const char* name) { return window_->findChild<QAction*>(QLatin1String(name)); };
+        const auto whenOpen = [this](auto* type, const auto& steps) {
+            using Form = std::remove_pointer_t<decltype(type)>;
+            QTimer::singleShot(0, this, [steps] {
+                QTRY_VERIFY(qobject_cast<Form*>(QApplication::activeModalWidget()));
+                auto* form = qobject_cast<Form*>(QApplication::activeModalWidget());
+                steps(form);
+                if (QTest::currentTestFailed()) form->reject();
+            });
+        };
+        whenOpen(static_cast<CreateNewForm*>(nullptr), [this](CreateNewForm* form) {
+            form->setMapImageFileName(map_);
+            form->setRouteFileName(route_);
+            QVERIFY(form->importFiles());
+        });
+        for (QAction* a : window_->actions())
+            if (a->shortcut() == QKeySequence(Qt::CTRL | Qt::Key_N)) a->trigger();
+        QVERIFY(window_->canvas()->document());
+        QVERIFY(action("editEvent")->isVisible() && action("eventInfo")->isVisible());
+
+        const auto infoShows = [&](const QString& location) {
+            bool ok = false;
+            whenOpen(static_cast<EventInfoForm*>(nullptr), [&ok, location](EventInfoForm* form) {
+                ok = field<QLabel>(form, "mapFile")->text() == "Les H21.png" && field<QLabel>(form, "routeFile")->text() == "run.gpx" &&
+                     field<QLabel>(form, "location")->text() == location;
+                form->reject();
+            });
+            action("eventInfo")->trigger();
+            return ok;
+        };
+        QVERIFY(infoShows(QStringLiteral("\u2013")));
+
+        const QString folder = dir_->filePath("mine");
+        QVERIFY(QDir().mkpath(folder));
+        const auto edit = [&](bool accept) {
+            whenOpen(static_cast<AddEventForm*>(nullptr), [&, accept](AddEventForm* form) {
+                QTRY_COMPARE(field<QLineEdit>(form, "place")->text(), QStringLiteral("Jinolice"));
+                QTRY_COMPARE(field<QComboBox>(form, "category")->currentText(), QStringLiteral("H21"));
+                QCOMPARE(field<QLineEdit>(form, "mapName")->text(), QStringLiteral("Les"));
+                QCOMPARE(field<QDateEdit>(form, "date")->date(), QDate(2026, 5, 2));
+                form->grab().save(QDir::temp().filePath("fastroute_describeevent.png"));
+                whenOpen(static_cast<QFileDialog*>(nullptr), [folder, accept](QFileDialog* dialog) {
+                    if (!accept) {
+                        dialog->reject();
+                        return;
+                    }
+                    dialog->setDirectory(folder);
+                    dialog->findChild<QLineEdit*>("fileNameEdit")->setText("race.qrt");
+                    QMetaObject::invokeMethod(dialog, "accept");
+                });
+                field<QPushButton>(form, "create")->click();
+                QCOMPARE(form->isVisible(), !accept);  // cancelled: nothing typed is lost
+                if (!accept) form->reject();
+            });
+            action("editEvent")->trigger();
+        };
+        edit(false);
+        QVERIFY(QDir(folder).isEmpty());
+        edit(true);
+        QCOMPARE(QDir(folder).entryList(QDir::Files, QDir::Name), QStringList({"event.json", "race.qrt"}));
+        QFile f(folder + "/event.json");
+        QVERIFY(f.open(QIODevice::ReadOnly));
+        const QJsonObject o = QJsonDocument::fromJson(f.readAll()).object();
+        QCOMPARE(o["orisId"].toString(), QStringLiteral("1"));
+        QCOMPARE(o["location"].toString(), QStringLiteral("Jinolice"));
+        QCOMPARE(o["date"].toString(), QStringLiteral("2026-05-02"));
+        QVERIFY(infoShows("Jinolice"));
+        QVERIFY(QDir(database_).isEmpty());
     }
 
     void lateRepliesKeepTypedText() {

@@ -244,19 +244,13 @@ bool AddEventForm::chooseDatabaseFolder(const ApplicationSettingsPtr& settings, 
     return true;
 }
 
-bool AddEventForm::editEvent(const QString& folder) {
-    try {
-        original_ = database::readEvent(folder);
-    } catch (const fr::Exception& e) {
-        QMessageBox::critical(parentWidget(), tr("Edit event"), e.message());
-        return false;
-    }
-    editFolder_ = folder;
+void AddEventForm::hideAddOnly() {
     setWindowTitle(tr("Edit event"));
     setAcceptDrops(false);
     create_->setText(tr("Save"));
     for (QWidget* w : addOnly_) w->hide();
     mapFile_->parentWidget()->setStyleSheet(QString());  // no drop area
+    mapFile_->parentWidget()->setVisible(!original_.mapFile.isEmpty() || !original_.routeFile.isEmpty());
     mapFile_->setText(original_.mapFile);
     routeFile_->setText(original_.routeFile);
     startTime_ = original_.startTime;
@@ -265,6 +259,27 @@ bool AddEventForm::editEvent(const QString& folder) {
         const QSignalBlocker blocker(date_);
         date_->setDate(original_.date);
     }
+}
+
+void AddEventForm::describeEvent(const database::EventInfo& info, const QString& mapName, const std::function<QString()>& folder) {
+    original_ = info;
+    describedFolder_ = folder;
+    mapSource_ = mapName;
+    hideAddOnly();
+    fillMapFields();
+    search();
+    adjustSize();
+}
+
+bool AddEventForm::editEvent(const QString& folder) {
+    try {
+        original_ = database::readEvent(folder);
+    } catch (const fr::Exception& e) {
+        QMessageBox::critical(parentWidget(), tr("Edit event"), e.message());
+        return false;
+    }
+    editFolder_ = folder;
+    hideAddOnly();
     current_.id = original_.orisId;
     current_.name = original_.name;
     current_.place = original_.location;
@@ -503,7 +518,7 @@ void AddEventForm::updateUi() {
     orisLink_->setText(url.isEmpty() ? QString() : QStringLiteral("<a href=\"%1\">ORIS %2</a>").arg(url, i.orisId));
     orisLink_->setToolTip(url);
     orisLink_->setVisible(!url.isEmpty());
-    if (editing()) {
+    if (editing() || describing()) {
         status_->setText(message_);
         create_->setEnabled(true);
         return;
@@ -529,7 +544,17 @@ void AddEventForm::updateUi() {
 
 void AddEventForm::saveChanges() {
     try {
-        database::saveEvent(editFolder_, info());
+        if (editing()) {
+            database::saveEvent(editFolder_, info());
+        } else {
+            const QString folder = describedFolder_();
+            if (folder.isEmpty()) return;
+            if (database::isEventFolder(folder) &&
+                QMessageBox::question(this, windowTitle(), tr("The folder already has an event. Replace it?\n%1").arg(QDir::toNativeSeparators(folder)),
+                                      QMessageBox::Yes | QMessageBox::No, QMessageBox::No) != QMessageBox::Yes)
+                return;
+            database::writeEvent(folder, info());
+        }
     } catch (const fr::Exception& e) {
         QMessageBox::critical(this, windowTitle(), e.message());
         return;
@@ -538,7 +563,7 @@ void AddEventForm::saveChanges() {
 }
 
 void AddEventForm::create() {
-    if (editing()) {
+    if (editing() || describing()) {
         saveChanges();
         return;
     }

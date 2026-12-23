@@ -34,6 +34,7 @@
  "Searching ORIS...": "Søker i ORIS...",
  "Skip this version": "Hopp over denne versjonen",
  "The database folder does not exist.": "Databasemappen finnes ikke.",
+ "The folder already has an event. Replace it?\n%1": "Mappen har allerede et løp. Erstatte det?\n%1",
  "The route file has no route with times: %1": "Rutefilen har ingen rute med tider: %1",
  "The update could not be downloaded.": "Oppdateringen kunne ikke lastes ned.",
  "Update now": "Oppdater nå",

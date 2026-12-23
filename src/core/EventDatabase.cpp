@@ -48,6 +48,13 @@ QJsonObject readJson(const QString& folder) {
     return doc.object();
 }
 
+void writeJson(const QString& folder, const QJsonObject& o) {
+    QSaveFile file(jsonFileName(folder));
+    const QByteArray json = QJsonDocument(o).toJson();
+    if (!file.open(QIODevice::WriteOnly) || file.write(json) != json.size() || !file.commit())
+        throw Exception(tr("Could not write the file \"%1\".").arg(QLatin1String(kEventFileName)));
+}
+
 // The route keeps its name unless the map, the document or event.json has it.
 QString routeFileName(const QString& routeSource, const EventInfo& info) {
     const QString name = QFileInfo(routeSource).fileName();
@@ -112,11 +119,10 @@ void saveEvent(const QString& folder, const EventInfo& info) {
     const QJsonObject after = info.toJson();
     for (auto it = after.begin(); it != after.end(); ++it)
         if (before.value(it.key()) != it.value()) o[it.key()] = it.value();
-    QSaveFile file(jsonFileName(folder));
-    const QByteArray json = QJsonDocument(o).toJson();
-    if (!file.open(QIODevice::WriteOnly) || file.write(json) != json.size() || !file.commit())
-        throw Exception(tr("Could not write the file \"%1\".").arg(QLatin1String(kEventFileName)));
+    writeJson(folder, o);
 }
+
+void writeEvent(const QString& folder, const EventInfo& info) { writeJson(folder, info.toJson()); }
 
 QString sanitizeFileName(const QString& name) {
     static const QRegularExpression forbidden(QStringLiteral("[<>:\"/\\\\|?*\\x00-\\x1f]"));
