@@ -1,13 +1,14 @@
 # QuickRoute file formats (.qrt, exported JPEG)
 
 Specification for mapping QuickRoute 2.4 documents to/from FastRoute objects. Sources: the
-decompiled C# (`QuickRoute.BusinessEntities`), an inventory of four real `.qrt` files (dumped with
+C# code (`QuickRoute.BusinessEntities`), an inventory of four real `.qrt` files (dumped with
 `fr::io::nrbf::dumpSchema` / `dumpTree`), and objects serialised by the real QuickRoute 2.4
 assemblies via .NET `BinaryFormatter` (experiments run with Windows PowerShell + the installed
 `C:\Program Files (x86)\QuickRoute\*.dll`).
 
-Code: `src/io/nrbf/` (generic NRBF graph, reader, writer, dump), `src/io/JpegSegments.*`,
-`src/io/Exif.*`, `src/io/ImageLoader.*`, `src/io/KmzReader.*`. Tests: `tests/test_io.cpp`.
+Code: `src/io/nrbf/` (generic NRBF graph, reader, writer, dump), `src/io/DocumentIO.*` (documents),
+`src/io/QuickRouteJpegExtensionData.*` (JPEG payload), `src/io/JpegSegments.*`, `src/io/Exif.*`, `src/io/ImageLoader.*`,
+`src/io/KmzReader.*`. Tests: `tests/test_io.cpp`, `tests/test_documentio.cpp`.
 
 ---------------------------------------------------------------------------------------------------
 
@@ -258,7 +259,7 @@ FF DB ... FF C0 ... FF C4 ... FF DA ...  image data
   Port: `fr::io::embedQuickRouteJpegData` (byte-identical on the test files).
 * `Document.OpenFromJpeg` also reads EXIF 0x5010 (JPEG quality, default 80) to re-encode the cropped map.
 
-### Payload codec (little-endian `BinaryWriter`; to be ported by the JPEG-document worker)
+### Payload codec (little-endian `BinaryWriter`)
 
 Top level = sequence of `tag:uint8, length:uint32, data[length]`; unknown tags are skipped.
 

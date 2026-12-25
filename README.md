@@ -1,98 +1,109 @@
 # FastRoute
 
-FastRoute is a route-analysis tool for orienteering. It is a modern C++20 / Qt 6 rewrite of
-QuickRoute 2.4 (Mats Troeng's .NET application). You draw your GPS track onto a scanned or
-exported orienteering map, adjust it to the map, and analyse pace, heart rate, splits and
-map-reading behaviour.
+FastRoute is a route analysis tool for orienteering on Windows. Put your GPS track on a scanned, photographed or exported
+map, adjust it to the map, and analyse pace, heart rate, splits and map reading.
 
-FastRoute keeps QuickRoute's feature set and file compatibility, apart from online publishing
-(DOMA, WinSplits) and direct GPS device reading. It adds:
+It is a C++20 / Qt 6 rewrite of QuickRoute 2.4 by Mats Troeng and works with the same `.qrt` files and QuickRoute JPEGs.
 
-* **More map formats**: HEIC/HEIF photos and PDF maps, on top of JPEG/PNG/GIF/TIFF/BMP/KMZ/.qrt.
-* **More activity formats**: KML/KMZ, IGC, NMEA, Suunto SML, TrainingPeaks PWX and gzip-compressed
-  files, on top of GPX, TCX, FIT and the original device and legacy formats.
-* A native, portable C++ code base with no .NET Framework, GDI+ or COM dependencies.
+**[Download](https://github.com/Vikvoch/FastRoute/releases/latest)** ·
+**[User guide](docs/USER_GUIDE.md)** ·
+**[What's new](CHANGELOG.md)**
 
-See [docs/FEATURES.md](docs/FEATURES.md) for the full feature checklist.
+## What it adds to QuickRoute
+
+- **Event database:** a folder with your races and trainings. Details, course and result are filled in from ORIS, the
+  Czech orienteering system.
+- **Upload** of an event with its map and route to your own event database website.
+- **Map exchange:** several maps in one event, each with the part of the route run on it.
+- **More maps:** HEIC/HEIF phone photos, PDF and WebP.
+- **More routes:** KML/KMZ, IGC, NMEA, Suunto, TrainingPeaks PWX and gzip-compressed files.
+- **Compact light interface**, an installer, a portable version and updates from within the app.
+
+Features listed under "Unreleased" in the [changelog](CHANGELOG.md) come with the next version.
+
+Left out on purpose: publishing to DOMA, WinSplits, and reading GPS devices directly.
+
+## Goals
+
+- Keep QuickRoute's behaviour and stay compatible with its files in both directions.
+- Make it quick to get from a map and a watch file to an analysed, archived and shared race.
+- Stay compact and simple to use.
+
+[docs/FEATURES.md](docs/FEATURES.md) shows what is done, tested and still open.
+
+## Documentation
+
+| Document | For |
+|---|---|
+| [User guide](docs/USER_GUIDE.md) | using the app |
+| [Data formats and network APIs](docs/API.md) | `event.json`, the upload API, ORIS, updates |
+| [Features](docs/FEATURES.md) | status of every feature |
+| [Code conventions](docs/PORTING.md) | working on the code |
+| [`.qrt` and JPEG format](docs/qrt-format.md) | QuickRoute's file formats |
+| [Agent instructions](AGENTS.md) | coding agents, changelog and release rules |
 
 ## Building (Windows)
 
-Requirements: CMake ≥ 3.24, Ninja, Qt 6.8.3 with the `qtpdf`, `qtimageformats` and
-`qtpositioning` modules, and one of these toolchains:
+Requirements: CMake 3.24 or newer, Ninja, Qt 6.8.3 with the `qtpdf`, `qtimageformats` and `qtpositioning` modules, vcpkg
+(`VCPKG_ROOT`, default `C:\vcpkg`), and one of these toolchains:
 
-* **MinGW (no Visual Studio needed):** the Qt `mingw_64` kit, the MinGW 13.1 toolchain from the
-  Qt installer (`Tools\mingw1310_64`), and a standalone vcpkg (`VCPKG_ROOT`, default `C:\vcpkg`).
-* **MSVC:** Visual Studio 2022 or its Build Tools (C++ workload) and the Qt `msvc2022_64` kit.
-
-The scripts use MinGW when `<QT_ROOT>\6.8.3\mingw_64` exists and MSVC otherwise. Set
-`FR_TOOLCHAIN=mingw` or `FR_TOOLCHAIN=msvc` to choose, and use a separate build dir per toolchain.
+- **MinGW (no Visual Studio needed):** the Qt `mingw_64` kit and MinGW 13.1 from the Qt installer
+  (`Tools\mingw1310_64`).
+- **MSVC:** Visual Studio 2022 or its Build Tools (C++ workload) and the Qt `msvc2022_64` kit.
 
 ```bat
-:: one-time: native dependencies (libheif with the libde265 decoder, miniz) via vcpkg manifest mode
+:: one-time: native dependencies (libheif with the libde265 decoder, miniz)
 tools\vcpkg-install.cmd
-:: configure + build (default build dir "build", target "all", config Release)
+:: configure and build (default build dir "build", target "all", config Release)
 tools\build.cmd
 build\FastRoute.exe
+:: test
+ctest --test-dir build --output-on-failure
 ```
 
-Qt is expected under `QT_ROOT` (default `%USERPROFILE%\Qt`). CMake and Ninja are taken from its
-`Tools` folder when they are not on the PATH. Run the tests with
-`ctest --test-dir build --output-on-failure`.
+Qt is expected under `QT_ROOT` (default `%USERPROFILE%\Qt`). The scripts use MinGW if its Qt kit is installed and MSVC
+otherwise. Set `FR_TOOLCHAIN=mingw` or `FR_TOOLCHAIN=msvc` to choose, and use a separate build dir for each. Tests that
+need personal maps and routes are skipped when `testdata/` is missing.
 
-## Packaging and releases (Windows)
+## Packaging and releases
 
 ```bat
-:: one-time: Inno Setup 6
-winget install JRSoftware.InnoSetup
-:: build (Release, build-mingw), stage dist\FastRoute, build the installer and the portable ZIP
+:: one-time: Inno Setup 6 and GitHub CLI
+winget install JRSoftware.InnoSetup GitHub.cli
+gh auth login
+:: only build the installer and the portable ZIP into dist\
 tools\package.cmd
+:: build and publish a release
+tools\release.cmd -Version X.Y.Z
 ```
 
-This produces `dist\FastRoute-<version>-windows-Setup.exe` and `dist\FastRoute-<version>-windows-portable.zip`.
-The version is `project(VERSION)` in `CMakeLists.txt`.
+`release.cmd` sets the version, dates the changelog section, builds both files, commits, tags, pushes and creates the
+GitHub release. Try it with `-DryRun` first. The steps before a release, including the update of these documents, are in
+[AGENTS.md](AGENTS.md#releases).
 
-* The installer ([installer/FastRoute.iss](installer/FastRoute.iss)) asks whether to install for the current
-  user (no administrator rights) or for all users. It offers the app's languages and stores the chosen one
-  as the app's initial language. It also associates `.qrt` files and adds a Start menu shortcut and an
-  uninstaller.
-* The portable ZIP is the staged folder (`cmake --install`): unzip and run `FastRoute.exe`.
-
-**Releasing:** bump `project(VERSION)`, run `tools\package.cmd`, then publish both files as a GitHub release
-tagged `v<version>`:
-
-```bat
-gh release create v1.1.0 dist\FastRoute-1.1.0-windows-Setup.exe dist\FastRoute-1.1.0-windows-portable.zip --notes "..."
-```
-
-**Updates:** FastRoute checks the latest GitHub release of `Vikvoch/FastRoute` at startup (at most once a
-day, setting `CheckForUpdates`) and from *Check for updates* in the settings menu. When a newer version is
-available, it shows the release notes. An installed copy can then download the installer, run it silently
-and restart. A portable copy opens the release page instead. The check only works once the repository is
-public. To test it, set `FR_UPDATE_URL` to a local copy of the release JSON.
-
-Third-party license texts are in [licenses/](licenses/) and are installed with the application. libheif
-is built without its x265 (GPL) encoder, so `vcpkg.json` leaves out the `hevc` feature.
+The installer ([installer/FastRoute.iss](installer/FastRoute.iss)) installs for the current user or for all users, offers
+the app's languages and associates `.qrt` files.
 
 ## Layout
 
 | Path | Contents |
-|------|----------|
-| `src/core` | Data model (Document, Session, Route, laps, handles), adjustment math, settings, rendering of routes |
-| `src/core/routeproperties` | The ~80 analysis properties shown in the split-times grid |
-| `src/core/importers`, `src/core/exporters` | Activity file importers; KMZ/GPX/image/route-data exporters |
-| `src/io` | `.qrt` (.NET BinaryFormatter) reader/writer, QuickRoute JPEG extension data, EXIF, image loading (HEIC/PDF) |
-| `src/ui` | Main window, map canvas, dialogs and custom controls |
-| `resources` | Icons, cursors, translations (taken from the original application) |
-| `docs` | Porting conventions, `.qrt` format notes, feature checklist |
-| `tools` | Build, packaging and resource-generation scripts |
-| `installer` | Inno Setup script and the Lithuanian installer translation |
-| `licenses` | Third-party license texts shipped with the application |
+|---|---|
+| `src/app` | entry point and version |
+| `src/core` | data model, adjustment, route drawing, settings, event database, ORIS parsing |
+| `src/core/routeproperties` | the analysis values of the split times table |
+| `src/core/importers`, `src/core/exporters` | route file importers; image, GPX, KMZ, route data and website exporters |
+| `src/io` | `.qrt` reader and writer, QuickRoute JPEG data, EXIF, image loading |
+| `src/ui` | main window, map canvas, dialogs, network clients |
+| `tests` | Qt Test programs, one per file |
+| `resources` | icons, cursors, translations |
+| `tools`, `installer` | build, packaging and release scripts; Inno Setup script |
+| `licenses` | third-party licenses shipped with the app |
 
 ## License
 
-FastRoute was produced by reverse-engineering QuickRoute 2.4 (decompiling the installed .NET
-assemblies) and re-implementing its behaviour, file formats and resources (icons, translated
-strings). The original's license status is not stated in the installed binaries. Before
-distributing FastRoute, confirm the license of QuickRoute (a Linux/Mono port is packaged by
-Debian as `quickroute-gps`) and license FastRoute compatibly. Until then, treat this repository as
-private.
+FastRoute has no license of its own yet. It re-implements QuickRoute's behaviour and file formats and reuses its icons
+and translated texts. The [QuickRoute repository](https://github.com/matstroeng/quickroute) does not contain a license file,
+so its terms still have to be clarified before FastRoute can get one.
+
+Third-party licenses are in [licenses/](licenses/) and are installed with the app. libheif is built without its x265
+(GPL) encoder.

@@ -1,40 +1,37 @@
-# FastRoute porting conventions (C# QuickRoute 2.4 → C++20 / Qt 6)
+# FastRoute code conventions (C# QuickRoute 2.4 → C++20 / Qt 6)
 
-FastRoute is a faithful re-implementation of QuickRoute in modern C++ with Qt 6 Widgets.
-Behaviour must match the original (same algorithms, same numbers, same file
-compatibility). The original C# source is the specification:
+FastRoute re-implements QuickRoute with Qt 6 Widgets. Ported parts must match the original: same algorithms, same
+numbers, same file compatibility. The original C# source is their specification:
 
     https://github.com/matstroeng/quickroute
       QuickRoute.BusinessEntities\   core model, importers, exporters, route properties
-      QuickRoute\                    main UI (QuickRoute.UI.*), forms
+      QuickRoute.UI\                 main window, forms
       QuickRoute.Controls\           canvas, sliders, graph controls
       QuickRoute.Common\             utilities
-      QuickRoute.Resources\          strings (already generated → src/core/Strings.h)
-      QuickRoute.GPSDeviceReaders.*\ device readers
-      ExifWorks\                     EXIF helper
+      QuickRoute.Resources\          strings (generated into src/core/Strings.h)
 
-Out of scope (deliberately NOT ported): Publish map (DOMA publisher), WinSplits upload /
-"Add laps from WinSplits" online, update check (NewVersionDialog / QuickRouteServer), donate button,
-direct GPS device readers (QuickRoute.GPSDeviceReaders.*, Garmin USB / serial device importers), Google Earth COM interop (EARTHLib) — "Open in Google Earth" is implemented by writing a KMZ to a
-temp file and opening it with the OS default handler.
+Not ported on purpose: Publish map (DOMA), WinSplits, the donate button, direct GPS device readers
+(QuickRoute.GPSDeviceReaders.*), Google Earth COM interop ("Open in Google Earth" writes a temporary KMZ and opens it
+with the default program).
 
-## Build
+New parts without a counterpart in QuickRoute follow the same naming, but have no C# specification: the event database and
+ORIS, the website upload, updates through GitHub, and the additional map and route formats. Their data and requests are
+described in [API.md](API.md).
 
-    tools\build.cmd <your-build-dir> <target>
+## Build and tests
+
+    tools\build.cmd <build-dir> <target>
     e.g. tools\build.cmd build-core fastroute_core
 
-Always use your OWN build directory (several workers build in parallel). Sources are globbed
-(`CONFIGURE_DEPENDS`) so new files are picked up automatically.
+Use your own build directory when several people or agents build at once. Sources are globbed (`CONFIGURE_DEPENDS`), so
+new files are picked up automatically. Compiler: MinGW 13.1 by default, or MSVC 2022; Qt 6.8.3 under `QT_ROOT`
+(default `%USERPROFILE%\Qt`).
 
-Tests: add `tests\test_<module>.cpp` (QtTest, `QTEST_MAIN`, `#include "test_<module>.moc"`); each file
-becomes its own executable `test_<module>`. Use the `FR_TESTDATA_DIR` macro to locate test files.
-Build with `tools\build.cmd <dir> test_<module>`, run with Qt on PATH:
-`cmd /c "set PATH=%USERPROFILE%\Qt\6.8.3\mingw_64\bin;%USERPROFILE%\Qt\Tools\mingw1310_64\bin;%PATH% && <dir>\test_<module>.exe"`.
-
-Do NOT run git commands that change state (commit, add, checkout, reset, stash) — the lead integrates and commits.
-Only create/modify files inside the directories assigned to you (plus `core/Fwd.h` additions and your own tests).
-Compiler: MinGW 13.1 by default, or MSVC 2022 (C++20); Qt 6.8.3 under `QT_ROOT` (default `%USERPROFILE%\Qt`).
-Test data (personal files, git-ignored): `testdata\` (.qrt, QuickRoute .jpg, .gpx, .tcx, .fit).
+Tests: add `tests\test_<module>.cpp` (QtTest, `QTEST_MAIN`, `#include "test_<module>.moc"`). Each file becomes its own
+program. Run them all with `ctest --test-dir <build-dir> --output-on-failure`, or one with `-R test_<module>`.
+`FR_TESTDATA_DIR` is the path of `testdata\` (personal files, git-ignored); skip a test when its files are missing.
+Tests must not contact real services or touch the user's settings. Variables for local servers are in
+[API.md](API.md#testing-without-the-real-services).
 
 ## Directory / namespace mapping
 
@@ -48,7 +45,9 @@ Test data (personal files, git-ignored): `testdata\` (.qrt, QuickRoute .jpg, .gp
 | QuickRoute.BusinessEntities.Numeric            | `fr::numeric`       | src/core/numeric        |
 | QuickRoute.Common                              | `fr`                | src/core                |
 | file formats (.qrt NRBF, JPEG ext, EXIF, image loading) | `fr::io`   | src/io                  |
-| QuickRoute.GPSDeviceReaders.*                  | `fr::devices`       | src/devices             |
+| (new) event database                           | `fr::database`      | src/core/EventDatabase, EventDetails |
+| (new) ORIS                                     | `fr::oris`          | src/core/OrisEvents     |
+| (new) updates                                  | `fr::update`        | src/core/UpdateInfo     |
 | QuickRoute.UI.*, QuickRoute.Controls.*         | `fr::ui`            | src/ui (widgets/, dialogs/) |
 
 One class per `ClassName.h` / `ClassName.cpp` (small related enums/structs may share a header).
@@ -123,12 +122,12 @@ y-down space; `QPainterPath::arcTo` uses degrees counter-clockwise — negate bo
 (`path.arcTo(rect, -start, -sweep)`). `GraphicsPath.AddLine` connects to the previous figure point; use
 `lineTo` (and `moveTo` for the first point of a figure).
 
-## Faithfulness rules
+## Faithfulness rules (ported code)
 
 * Port algorithms line-by-line, including quirks. Decompiler artefacts (goto, `num3` names) should be
   rewritten into readable code with meaningful names, but the logic must not change.
 * Keep the original public API surface for anything other modules use.
-* Don't invent features; do add small fixes for genuine crashes (note them with `// FastRoute:` comments).
-* WinForms designer code (`InitializeComponent`) is the UI spec: reproduce layout, control set,
-  labels, defaults, tooltips, shortcuts with Qt widgets (code or .ui files).
+* Mark deliberate differences and fixes with a `// FastRoute:` comment.
+* The WinForms designer code (`InitializeComponent`) is the reference for the defaults, labels and shortcuts of ported
+  dialogs. The layout follows the UI rules in [AGENTS.md](../AGENTS.md#ui).
 * Third-party code (PowerCollections, Ionic.Zip, log4net) is NOT ported: use STL / miniz / qDebug.
