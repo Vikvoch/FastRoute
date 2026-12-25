@@ -64,7 +64,31 @@ void OrisClient::getEvents(const QStringList& ids, const std::function<void(cons
 void OrisClient::loadEvent(const QString& id) {
     getEvent(id, [this](const std::optional<oris::Event>& event) {
         if (event) emit eventLoaded(*event);
+        else emit loadFailed();
     });
+}
+
+void OrisClient::loadResult(const QString& eventId, const QString& registration, const QString& className) {
+    const auto report = [this, eventId, registration, className](const QByteArray& body) {
+        emit resultLoaded(eventId, oris::parseResult(body, registration, className));
+    };
+    if (const auto it = results_.constFind(eventId); it != results_.constEnd()) {
+        report(*it);
+        return;
+    }
+    get(QStringLiteral("method=getEventResults&eventid=") + QString::fromLatin1(QUrl::toPercentEncoding(eventId)), [this, eventId, report](const QByteArray& body) {
+        if (body.isEmpty()) {
+            emit loadFailed();
+            return;
+        }
+        results_.insert(eventId, body);
+        report(body);
+    });
+}
+
+void OrisClient::forget(const QString& id) {
+    loaded_.remove(id);
+    results_.remove(id);
 }
 
 void OrisClient::findEvents(const QDate& date, const LongLat& start, const QTime& routeStart) {

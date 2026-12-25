@@ -1,4 +1,4 @@
-// FastRoute: "Add event" (no counterpart in QuickRoute). Takes a map image and a route file, looks the event up
+// FastRoute: "Add event" (no counterpart in QuickRoute). Takes one or more map images and a route file, looks the event up
 // in ORIS by the date and start position of the route, and creates the event's folder in the event database
 // (core/EventDatabase.h). The caller opens the created files. Also edits the event.json of an existing folder.
 #pragma once
@@ -14,6 +14,7 @@
 #include <functional>
 #include <vector>
 
+class QCheckBox;
 class QComboBox;
 class QDateEdit;
 class QLabel;
@@ -36,6 +37,14 @@ public:
     // an empty folder keeps the window open. `mapName` is the file name the map name and category are taken from.
     void describeEvent(const database::EventInfo& info, const QString& mapName, const std::function<QString()>& folder);
 
+    // For editEvent() and describeEvent(): `document` gives the file name of the open document, and `openMap` opens another
+    // map of the event, given the path of its document.
+    void setOpenDocument(const std::function<QString()>& document, const std::function<void(const QString&)>& openMap);
+    // Links map images and documents to the edited event on Save.
+    void linkMaps(const QStringList& fileNames);
+    // The documents to create for the images linked on Save.
+    const QStringList& addedMaps() const { return addedMaps_; }
+
     // Whether the file can be a map image or a route.
     static bool isSupportedFile(const QString& fileName);
     // Takes the map images and route files among the files; the same as dropping them on the window.
@@ -52,13 +61,22 @@ protected:
     void dropEvent(QDropEvent* e) override;
 
 private:
-    void setMapFile(const QString& fileName);
+    void setMapFiles(QStringList fileNames);
     void setRouteFile(const QString& fileName);
     void browseMap();
     void browseRoute();
     void search();
     void eventsFound(const std::vector<oris::Event>& events, int best);
     void eventLoaded(const oris::Event& event);
+    void resultLoaded(const QString& eventId, const std::optional<oris::RunnerResult>& result);
+    void loadResult();
+    // Loads the course and the result again, replacing what is in the fields.
+    void refresh();
+    void fillCourse();
+    // Links to the splits of the class in ORIS, unless the user has entered another link.
+    void fillResultsUrl();
+    void fillResult(const database::Result& result);
+    void setType(const QString& level, const QString& discipline);
     // Fills the fields from the event selected in the list, except those the user has typed in.
     void applySelectedEvent();
     void fillMapFields();
@@ -71,6 +89,10 @@ private:
     bool describing() const { return static_cast<bool>(describedFolder_); }
     void hideAddOnly();
     void saveChanges();
+    void browseMapsToLink();
+    void showMaps();
+    // Applies what was changed in the list of maps to the event.json.
+    void saveMaps(const QString& folder);
 
     ApplicationSettingsPtr applicationSettings_;
     OrisClient* oris_ = nullptr;
@@ -78,15 +100,24 @@ private:
     oris::Event details_;        // of the selected event; empty id until loaded
     QSet<QWidget*> edited_;      // fields the user has typed in
     QString mapSource_;
+    QStringList moreMaps_;       // after a map exchange
     QString routeSource_;
     importers::ImportResultPtr importedRoute_;
     QDateTime startTime_;
     std::optional<LongLat> startPosition_;
     QString message_;
+    bool refreshing_ = false;    // refresh() says how it went; loading by itself is silent
     database::CreatedEvent createdEvent_;
     std::function<QString()> describedFolder_;  // describeEvent() only
     // Editing only:
     QString editFolder_;
+    std::function<QString()> openDocument_;
+    std::function<void(const QString&)> openMap_;
+    QStringList mapsToLink_;     // files
+    QStringList mapsToRemove_;   // documents
+    QStringList addedMaps_;
+    QWidget* mapList_ = nullptr;
+    QPushButton* linkMaps_ = nullptr;
     database::EventInfo original_;
     oris::Event current_;        // the event's ORIS event, kept whether or not a search finds it
 
@@ -98,12 +129,27 @@ private:
     QDateEdit* date_ = nullptr;
     QLineEdit* name_ = nullptr;
     QLineEdit* place_ = nullptr;
-    QLineEdit* level_ = nullptr;
-    QLineEdit* discipline_ = nullptr;
+    QComboBox* level_ = nullptr;
+    QComboBox* discipline_ = nullptr;
     QLineEdit* organiser_ = nullptr;
     QLineEdit* region_ = nullptr;
     QLineEdit* mapName_ = nullptr;
     QComboBox* category_ = nullptr;
+    QComboBox* type_ = nullptr;
+    QCheckBox* night_ = nullptr;
+    QComboBox* sport_ = nullptr;
+    QLineEdit* mapScale_ = nullptr;
+    QLineEdit* contourInterval_ = nullptr;
+    QLineEdit* courseLength_ = nullptr;
+    QLineEdit* courseClimb_ = nullptr;
+    QLineEdit* courseControls_ = nullptr;
+    QLineEdit* resultPlace_ = nullptr;
+    QLineEdit* resultStarters_ = nullptr;
+    QLineEdit* resultTime_ = nullptr;
+    QLineEdit* resultLoss_ = nullptr;
+    QLineEdit* resultStatus_ = nullptr;
+    QLineEdit* resultsUrl_ = nullptr;
+    QPushButton* refresh_ = nullptr;
     QLineEdit* databaseFolder_ = nullptr;
     std::vector<QWidget*> addOnly_;  // hidden while editing
     QLabel* preview_ = nullptr;

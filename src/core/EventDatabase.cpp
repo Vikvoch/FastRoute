@@ -1,13 +1,17 @@
 #include "core/EventDatabase.h"
 
+#include "core/OrisEvents.h"
+
 #include <QCoreApplication>
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
+#include <QJsonArray>
 #include <QJsonDocument>
 #include <QRegularExpression>
 #include <QSaveFile>
 #include <QStringList>
+#include <QUuid>
 
 #include <algorithm>
 
@@ -15,9 +19,12 @@ namespace fr::database {
 
 namespace {
 
-constexpr int kFormatVersion = 1;
+constexpr int kFormatVersion = 2;
+constexpr int kMapsFormatVersion = 3;  // only files with several maps, so that others stay as they were
 
 QString tr(const char* s) { return QCoreApplication::translate("EventDatabase", s); }
+
+QString newUuid() { return QUuid::createUuid().toString(QUuid::WithoutBraces); }
 
 QString dateText(const QDate& date) { return date.toString(QStringLiteral("yyyy_MM_dd")); }
 
@@ -58,7 +65,8 @@ void writeJson(const QString& folder, const QJsonObject& o) {
 // The route keeps its name unless the map, the document or event.json has it.
 QString routeFileName(const QString& routeSource, const EventInfo& info) {
     const QString name = QFileInfo(routeSource).fileName();
-    const QStringList taken{info.mapFile, mapBaseName(info) + QStringLiteral(".qrt"), QLatin1String(kEventFileName)};
+    QStringList taken{info.mapFile, mapBaseName(info) + QStringLiteral(".qrt"), QLatin1String(kEventFileName)};
+    for (const EventMap& m : info.maps) taken << m.document << m.mapFile;
     if (!taken.contains(name, Qt::CaseInsensitive)) return name;
     const qsizetype dot = name.indexOf(QLatin1Char('.'), QFileInfo(name).completeBaseName().size());
     return name.left(dot) + QStringLiteral(" route") + name.mid(dot);
@@ -66,9 +74,24 @@ QString routeFileName(const QString& routeSource, const EventInfo& info) {
 
 }  // namespace
 
+namespace {
+
+QJsonArray mapsToJson(const std::vector<EventMap>& maps) {
+    QJsonArray a;
+    for (const EventMap& m : maps)
+        a.append(QJsonObject{{"document", m.document}, {"mapFile", m.mapFile}});
+    return a;
+}
+
+bool sameFile(const QString& a, const QString& b) { return a.compare(b, Qt::CaseInsensitive) == 0; }
+
+}  // namespace
+
 QJsonObject EventInfo::toJson() const {
     QJsonObject o;
-    o["formatVersion"] = kFormatVersion;
+    o["formatVersion"] = maps.empty() ? kFormatVersion : kMapsFormatVersion;
+    if (!maps.empty()) o["maps"] = mapsToJson(maps);
+    o["uuid"] = uuid;
     o["date"] = date.toString(Qt::ISODate);
     o["startTime"] = startTime.isValid() ? QJsonValue(startTime.toOffsetFromUtc(startTime.offsetFromUtc()).toString(Qt::ISODate)) : QJsonValue();
     o["startPosition"] = startPosition ? QJsonValue(QJsonObject{{"lat", startPosition->latitude()}, {"lon", startPosition->longitude()}})
@@ -84,11 +107,21 @@ QJsonObject EventInfo::toJson() const {
     o["mapFile"] = mapFile;
     o["routeFile"] = routeFile;
     o["orisId"] = orisId.isEmpty() ? QJsonValue() : QJsonValue(orisId);
+    o["parentOrisId"] = parentOrisId.isEmpty() ? QJsonValue() : QJsonValue(parentOrisId);
+    o["type"] = training ? QStringLiteral("training") : QStringLiteral("race");
+    o["sport"] = sport;
+    o["night"] = night;
+    o["course"] = course.toJson();
+    o["result"] = result.toJson();
+    o["mapScale"] = mapScale ? QJsonValue(*mapScale) : QJsonValue();
+    o["contourInterval"] = contourInterval ? QJsonValue(*contourInterval) : QJsonValue();
+    o["resultsUrl"] = resultsUrl.isEmpty() ? QJsonValue() : QJsonValue(resultsUrl);
     return o;
 }
 
 EventInfo EventInfo::fromJson(const QJsonObject& o) {
     EventInfo e;
+    e.uuid = o.value("uuid").toString();
     e.date = QDate::fromString(o.value("date").toString(), Qt::ISODate);
     e.startTime = QDateTime::fromString(o.value("startTime").toString(), Qt::ISODate);
     if (o.value("startPosition").isObject()) {
@@ -106,6 +139,22 @@ EventInfo EventInfo::fromJson(const QJsonObject& o) {
     e.mapFile = o.value("mapFile").toString();
     e.routeFile = o.value("routeFile").toString();
     e.orisId = o.value("orisId").toVariant().toString();  // a number if typed by hand
+    e.parentOrisId = o.value("parentOrisId").toVariant().toString();
+    // Files of version 1 have neither.
+    e.training = o.contains("type") ? o.value("type").toString() == QLatin1String("training") : oris::isTraining(e.level, e.discipline);
+    e.sport = o.value("sport").toString(e.sport);
+    e.night = o.value("night").toBool(oris::isNight(e.discipline));
+    e.course = Course::fromJson(o.value("course"));
+    e.result = Result::fromJson(o.value("result"));
+    if (const int scale = o.value("mapScale").toInt(); scale > 0) e.mapScale = scale;
+    if (const double interval = o.value("contourInterval").toDouble(); interval > 0.0) e.contourInterval = interval;
+    e.resultsUrl = o.value("resultsUrl").toString();
+    for (const QJsonValue& v : o.value("maps").toArray()) {
+        const QJsonObject m = v.toObject();
+        // Only names: the files are always in the event's folder.
+        const EventMap map{QFileInfo(m.value("document").toString()).fileName(), QFileInfo(m.value("mapFile").toString()).fileName()};
+        if (!map.document.isEmpty()) e.maps.push_back(map);
+    }
     return e;
 }
 
@@ -118,11 +167,26 @@ void saveEvent(const QString& folder, const EventInfo& info) {
     const QJsonObject before = EventInfo::fromJson(o).toJson();
     const QJsonObject after = info.toJson();
     for (auto it = after.begin(); it != after.end(); ++it)
-        if (before.value(it.key()) != it.value()) o[it.key()] = it.value();
+        if (!o.contains(it.key()) || before.value(it.key()) != it.value()) o[it.key()] = it.value();
+    if (info.maps.empty()) o.remove("maps");
+    if (const int version = after.value("formatVersion").toInt(); o.value("formatVersion").toInt() < version) o["formatVersion"] = version;
     writeJson(folder, o);
 }
 
-void writeEvent(const QString& folder, const EventInfo& info) { writeJson(folder, info.toJson()); }
+QString ensureUuid(const QString& folder) {
+    EventInfo info = readEvent(folder);
+    if (QUuid(info.uuid).isNull()) {
+        info.uuid = newUuid();
+        saveEvent(folder, info);
+    }
+    return info.uuid;
+}
+
+void writeEvent(const QString& folder, const EventInfo& infoIn) {
+    EventInfo info = infoIn;
+    if (info.uuid.isEmpty()) info.uuid = newUuid();
+    writeJson(folder, info.toJson());
+}
 
 QString sanitizeFileName(const QString& name) {
     static const QRegularExpression forbidden(QStringLiteral("[<>:\"/\\\\|?*\\x00-\\x1f]"));
@@ -134,6 +198,67 @@ QString sanitizeFileName(const QString& name) {
 }
 
 QString mapBaseName(const EventInfo& info) { return sanitizeFileName(info.mapName + QLatin1Char(' ') + info.category); }
+
+QStringList otherDocuments(const QString& folder, const QString& document) {
+    QStringList names = QDir(folder).entryList({QStringLiteral("*.qrt")}, QDir::Files, QDir::Name);
+    names.removeIf([&](const QString& n) { return sameFile(n, document); });
+    return names;
+}
+
+QString firstDocument(const QString& folder) {
+    const EventInfo info = readEvent(folder);
+    if (!info.maps.empty()) return info.maps[0].document;
+    const QString name = QFileInfo(info.mapFile).completeBaseName() + QStringLiteral(".qrt");
+    return QFileInfo(QDir(folder).filePath(name)).isFile() ? name : QString();
+}
+
+bool isEventDocument(const QString& folder, const QString& document) {
+    const EventInfo info = readEvent(folder);
+    if (info.maps.empty()) return otherDocuments(folder, document).isEmpty() || sameFile(firstDocument(folder), document);
+    return std::any_of(info.maps.begin(), info.maps.end(), [&](const EventMap& m) { return sameFile(m.document, document); });
+}
+
+EventMap addMap(const QString& folder, const QString& first, const QString& source) {
+    EventInfo info = readEvent(folder);
+    if (info.maps.empty()) info.maps.push_back({first, info.mapFile});
+    if (info.maps.size() >= static_cast<size_t>(kMaxMaps)) throw Exception(tr("An event can have at most %1 maps.").arg(kMaxMaps));
+
+    const QDir dir(folder);
+    const QFileInfo file(source);
+    const bool isDocument = file.suffix().compare(QLatin1String("qrt"), Qt::CaseInsensitive) == 0;
+    const bool inFolder = sameFile(QFileInfo(file.absolutePath()).canonicalFilePath(), QFileInfo(folder).canonicalFilePath());
+    for (const EventMap& m : info.maps)
+        if (inFolder && sameFile(isDocument ? m.document : m.mapFile, file.fileName())) throw Exception(tr("The map is already part of the event."));
+
+    // "map name category 2", or a higher number if that is taken.
+    const QString suffix = file.suffix().isEmpty() ? QString() : QLatin1Char('.') + file.suffix();
+    const QString base = mapBaseName(info).isEmpty() ? QStringLiteral("map") : mapBaseName(info);
+    QString name;
+    for (size_t n = info.maps.size() + 1; name.isEmpty(); n++) {
+        const QString candidate = base + QLatin1Char(' ') + QString::number(n);
+        const bool linked = std::any_of(info.maps.begin(), info.maps.end(), [&](const EventMap& m) { return sameFile(m.document, candidate + QStringLiteral(".qrt")); });
+        if (!linked && !QFileInfo::exists(dir.filePath(candidate + suffix)) && !QFileInfo::exists(dir.filePath(candidate + QStringLiteral(".qrt")))) name = candidate;
+    }
+    const QString target = inFolder ? file.fileName() : name + suffix;
+    const EventMap map{isDocument ? target : name + QStringLiteral(".qrt"), isDocument ? QString() : target};
+    if (!inFolder && !QFile::copy(source, dir.filePath(target))) throw Exception(tr("Could not copy the file \"%1\".").arg(file.fileName()));
+    info.maps.push_back(map);
+    try {
+        saveEvent(folder, info);
+    } catch (const Exception&) {
+        if (!inFolder) QFile::remove(dir.filePath(target));
+        throw;
+    }
+    return map;
+}
+
+void removeMap(const QString& folder, int index) {
+    EventInfo info = readEvent(folder);
+    if (index < 1 || index >= static_cast<int>(info.maps.size())) return;
+    info.maps.erase(info.maps.begin() + index);
+    if (info.maps.size() == 1) info.maps.clear();
+    saveEvent(folder, info);
+}
 
 FolderPlan planFolder(const QString& databaseFolder, const EventInfo& info) {
     FolderPlan plan;
@@ -165,14 +290,21 @@ QString findOrisEvent(const QString& databaseFolder, const QDate& date, const QS
     return QString();
 }
 
-CreatedEvent createEvent(const QString& databaseFolder, const EventInfo& infoIn, const QString& mapSource, const QString& routeSource) {
+CreatedEvent createEvent(const QString& databaseFolder, const EventInfo& infoIn, const QString& mapSource, const QString& routeSource, const QStringList& moreMaps) {
     const QDir database(databaseFolder);
     if (databaseFolder.isEmpty() || !database.exists()) throw Exception(tr("The database folder does not exist."));
 
     EventInfo info = infoIn;
+    info.uuid = newUuid();
     const QString baseName = mapBaseName(info);
     const QString suffix = QFileInfo(mapSource).suffix();
     info.mapFile = suffix.isEmpty() ? baseName : baseName + QLatin1Char('.') + suffix;
+    if (moreMaps.size() >= kMaxMaps) throw Exception(tr("An event can have at most %1 maps.").arg(kMaxMaps));
+    if (!moreMaps.isEmpty()) info.maps.push_back({baseName + QStringLiteral(".qrt"), info.mapFile});
+    for (const QString& source : moreMaps) {
+        const QString name = baseName + QLatin1Char(' ') + QString::number(info.maps.size() + 1), extra = QFileInfo(source).suffix();
+        info.maps.push_back({name + QStringLiteral(".qrt"), extra.isEmpty() ? name : name + QLatin1Char('.') + extra});
+    }
     info.routeFile = routeFileName(routeSource, info);
 
     const FolderPlan plan = planFolder(databaseFolder, info);
@@ -209,6 +341,7 @@ CreatedEvent createEvent(const QString& databaseFolder, const EventInfo& infoIn,
             createdFiles << to;
         };
         copy(currentPath(mapSource), result.mapFile);
+        for (qsizetype i = 0; i < moreMaps.size(); i++) copy(currentPath(moreMaps[i]), folder.filePath(info.maps[static_cast<size_t>(i) + 1].mapFile));
         copy(currentPath(routeSource), result.routeFile);
 
         const QString jsonFile = folder.filePath(QLatin1String(kEventFileName));

@@ -118,6 +118,14 @@ public:
     // FastRoute: the event database (core/EventDatabase.h), empty until chosen.
     const QString& databaseFolder() const { return databaseFolder_; }
     void setDatabaseFolder(const QString& v) { databaseFolder_ = v; }
+    // FastRoute: the user's registration number, to find their result in ORIS. Only compared locally, never sent.
+    const QString& orisRegistration() const { return orisRegistration_; }
+    void setOrisRegistration(const QString& v) { orisRegistration_ = v; }
+    // FastRoute: the event database website and the token for uploading to it (encrypted in the file, see SecretText.h).
+    const QString& databaseUrl() const { return databaseUrl_; }
+    void setDatabaseUrl(const QString& v) { databaseUrl_ = v; }
+    QString databaseToken() const;
+    void setDatabaseToken(const QString& v);
 
     std::map<FileDialogType, QString>& initialFolders() { return initialFolders_; }
     const std::map<FileDialogType, QString>& initialFolders() const { return initialFolders_; }
@@ -182,6 +190,9 @@ private:
     bool checkForUpdates_ = true;
     QString lastUpdateCheck_;
     QString databaseFolder_;
+    QString orisRegistration_;
+    QString databaseUrl_;
+    QString protectedDatabaseToken_;
     std::map<FileDialogType, QString> initialFolders_;
     QJsonObject exportRouteDataSettingsJson_;
     SelectableRoutePropertyTypeNameCollection lapPropertyTypes_;

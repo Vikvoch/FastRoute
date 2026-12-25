@@ -69,7 +69,7 @@ else()
     message(STATUS "HEIC/HEIF: libheif not found - falling back to Windows Imaging Component")
 endif()
 if(WIN32)
-    target_link_libraries(fastroute_core PRIVATE windowscodecs ole32)
+    target_link_libraries(fastroute_core PRIVATE windowscodecs ole32 crypt32)
 endif()
 
 if(miniz_FOUND)

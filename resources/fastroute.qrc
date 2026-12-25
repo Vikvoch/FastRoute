@@ -84,6 +84,8 @@
     <file alias="icons/svg/smoothing_on.svg">icons/svg/smoothing_on.svg</file>
     <file alias="icons/svg/undo.svg">icons/svg/undo.svg</file>
     <file alias="icons/svg/undo_on.svg">icons/svg/undo_on.svg</file>
+    <file alias="icons/svg/upload.svg">icons/svg/upload.svg</file>
+    <file alias="icons/svg/upload_on.svg">icons/svg/upload_on.svg</file>
     <file alias="icons/svg/zoom-in.svg">icons/svg/zoom-in.svg</file>
     <file alias="icons/svg/zoom-in_on.svg">icons/svg/zoom-in_on.svg</file>
     <file alias="icons/svg/zoom-out.svg">icons/svg/zoom-out.svg</file>

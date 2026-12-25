@@ -2,6 +2,7 @@
 // With FR_ORIS_LIVE=1 and Test_data/ present, liveOris() also runs against the real ORIS.
 #include <QtTest>
 
+#include <QCheckBox>
 #include <QComboBox>
 #include <QDateEdit>
 #include <QFileDialog>
@@ -21,6 +22,10 @@
 
 #include "core/ApplicationSettings.h"
 #include "core/Document.h"
+#include "core/Map.h"
+#include "core/Route.h"
+#include "core/RouteSegment.h"
+#include "core/Session.h"
 #include "newformats_samples.h"
 #include "ui/MainWindow.h"
 #include "ui/Theme.h"
@@ -217,8 +222,8 @@ private slots:
             QTRY_COMPARE(field<QLineEdit>(form, "place")->text(), QStringLiteral("Jinolice"));
             QTRY_COMPARE(field<QComboBox>(form, "category")->currentText(), QStringLiteral("H21"));
             QCOMPARE(field<QLineEdit>(form, "mapName")->text(), QStringLiteral("Les"));
-            QCOMPARE(field<QLineEdit>(form, "level")->text(), QStringLiteral("OŽ"));
-            QCOMPARE(field<QLineEdit>(form, "discipline")->text(), QStringLiteral("MD"));
+            QCOMPARE(field<QComboBox>(form, "level")->currentText(), QStringLiteral("OŽ"));
+            QCOMPARE(field<QComboBox>(form, "discipline")->currentText(), QStringLiteral("MD"));
             QCOMPARE(field<QLineEdit>(form, "organiser")->text(), QStringLiteral("OK Test"));
             QCOMPARE(field<QDateEdit>(form, "date")->date(), QDate(2026, 5, 2));
             QCOMPARE(field<QComboBox>(form, "match")->count(), 3);
@@ -254,6 +259,36 @@ private slots:
                  QStringList({QStringLiteral("2026_05_02-1 OŽ Jinolice"), QStringLiteral("2026_05_02-2 OŽ Plumlov")}));
         QVERIFY(QFile::exists(settings_->recentDocumentFileNames().at(0)));
         QVERIFY(settings_->recentDocumentFileNames().at(0).contains("2026_05_02-1"));
+    }
+
+    void createsAnEventWithSeveralMaps() {
+        const QString second = dir_->filePath("Les H21 2.png"), tenth = dir_->filePath("Les H21 10.png");
+        QVERIFY(QImage(410, 300, QImage::Format_RGB32).save(second) && QImage(420, 300, QImage::Format_RGB32).save(tenth));
+        std::vector<QStringList> started;
+        window_->startInstance = [&](const QStringList& args) {
+            started.push_back(args);
+            return true;
+        };
+        addEvent([&](AddEventForm* form) {
+            drop(form, {tenth, route_, second, map_});
+            QTRY_COMPARE(field<QLineEdit>(form, "place")->text(), QStringLiteral("Jinolice"));
+            QCOMPARE(field<QLineEdit>(form, "mapFile")->text(), QStringLiteral("Les H21.png, Les H21 2.png, Les H21 10.png"));
+            QTRY_COMPARE(field<QComboBox>(form, "category")->currentText(), QStringLiteral("H21"));
+            QCOMPARE(field<QLineEdit>(form, "mapName")->text(), QStringLiteral("Les"));
+            field<QPushButton>(form, "create")->click();
+        });
+        const QDir folder(database_ + QStringLiteral("/2026_05_02 OŽ Jinolice"));
+        QCOMPARE(folder.entryList(QDir::Files, QDir::Name), QStringList({"Les H21 2.png", "Les H21 3.png", "Les H21.png", "event.json", "run.gpx"}));
+        QCOMPARE(database::readEvent(folder.path()).maps.size(), size_t(3));
+        // This window has the first map and another FastRoute is started for each of the others, all with the whole route.
+        QCOMPARE(started.size(), size_t(2));
+        for (int i = 0; i < 3; i++) {
+            if (i > 0) window_->handleCommandLine(started[static_cast<size_t>(i) - 1]);
+            QCOMPARE(window_->canvas()->document()->map()->image().width(), 400 + i * 10);
+            QCOMPARE(window_->canvas()->currentSession()->route()->segments().at(0)->waypoints().size(), size_t(60));
+            saveAction()->trigger();
+        }
+        QCOMPARE(folder.entryList({"*.qrt"}, QDir::Files, QDir::Name), QStringList({"Les H21 2.qrt", "Les H21 3.qrt", "Les H21.qrt"}));
     }
 
 #ifdef Q_OS_WIN
@@ -324,7 +359,7 @@ private slots:
             QTRY_COMPARE(field<QDateEdit>(form, "date")->date(), QDate(2020, 5, 1));
             QTRY_VERIFY(field<QComboBox>(form, "match")->isEnabled());
             QTest::keyClicks(field<QLineEdit>(form, "place"), "Doma");
-            QTest::keyClicks(field<QLineEdit>(form, "level"), "TR");
+            QTest::keyClicks(field<QComboBox>(form, "level"), "TR");
             field<QPushButton>(form, "create")->click();
         });
         QVERIFY(QFile::exists(database_ + "/2020_05_01 TR Doma/track.kml"));
@@ -340,6 +375,7 @@ private slots:
             QTRY_COMPARE(field<QLineEdit>(form, "place")->text(), QStringLiteral("Jinolice"));
             QCOMPARE(field<QLineEdit>(form, "region")->text(), QStringLiteral("Region 1"));
             QVERIFY(field<QLabel>(form, "orisLink")->isVisible());
+            QTRY_COMPARE(field<QLineEdit>(form, "mapScale")->text(), QStringLiteral("10000"));  // the details have arrived
             QVERIFY(field<QLabel>(form, "orisLink")->text().contains("https://oris.ceskyorientak.cz/Zavod?id=1\">ORIS 1<"));
             field<QPushButton>(form, "create")->click();
         });
@@ -495,6 +531,131 @@ private slots:
         QVERIFY(QDir(database_).isEmpty());
     }
 
+    void loadsCourseAndResult() {
+        const auto reply = [](const char* data) { return "{\"Status\": \"OK\", \"Data\": " + QByteArray(data) + "}"; };
+        QByteArray details = eventObject("1", "Jinolice", "50.001");
+        details.replace("{\"Name\": \"H21\"}", "{\"Name\": \"H21\", \"Distance\": \"5.3\", \"Climbing\": \"180\", \"Controls\": \"17\"}");
+        details.replace("1:10000", "1:10 000, E = 5m");
+        server_.replies["getEvent1"] = reply(details);
+        server_.replies["getEventResults"] = reply("[]");
+        settings_->setOrisRegistration("ABC0001");
+        const auto text = [](QWidget* form, const char* name) { return field<QLineEdit>(form, name)->text(); };
+        addEvent([&](AddEventForm* form) {
+            drop(form, {map_, route_});
+            QTRY_COMPARE(text(form, "courseLength"), QStringLiteral("5.3"));
+            QCOMPARE(text(form, "courseClimb"), QStringLiteral("180"));
+            QCOMPARE(text(form, "courseControls"), QStringLiteral("17"));
+            QCOMPARE(text(form, "mapScale"), QStringLiteral("10000"));
+            QCOMPARE(text(form, "contourInterval"), QStringLiteral("5"));
+            field<QComboBox>(form, "category")->setEditText("D21");  // ORIS has no details of this class
+            QVERIFY(text(form, "courseLength").isEmpty());
+            field<QComboBox>(form, "category")->setEditText("H21");
+            QCOMPARE(text(form, "courseLength"), QStringLiteral("5.3"));
+            // The list shows names, the field gets the code.
+            auto* discipline = field<QComboBox>(form, "discipline");
+            const int night = discipline->findData("NO");
+            QVERIFY(discipline->itemText(night).contains("NO") && discipline->itemText(night) != "NO");
+            discipline->setCurrentIndex(night);
+            emit discipline->activated(night);
+            QCOMPARE(discipline->currentText(), QStringLiteral("NO"));
+            QVERIFY(field<QCheckBox>(form, "night")->isChecked());
+            field<QPushButton>(form, "create")->click();
+        });
+        const QString json = database_ + QStringLiteral("/2026_05_02 OŽ Jinolice/event.json");
+        const auto read = [&json] {
+            QFile f(json);
+            return f.open(QIODevice::ReadOnly) ? QJsonDocument::fromJson(f.readAll()).object() : QJsonObject();
+        };
+        QCOMPARE(read()["course"].toObject()["controls"].toInt(), 17);
+        QVERIFY(read()["result"].isNull() && read()["night"].toBool());
+
+        // The results are published later.
+        QTimer::singleShot(0, this, [&] {
+            QTRY_VERIFY(qobject_cast<AddEventForm*>(QApplication::activeModalWidget()));
+            auto* form = qobject_cast<AddEventForm*>(QApplication::activeModalWidget());
+            auto* status = field<QLabel>(form, "status");
+            QTRY_VERIFY(status->text().isEmpty());
+            QTest::qWait(300);
+            field<QPushButton>(form, "refresh")->click();
+            QTRY_VERIFY(status->text().contains("not in the results"));
+            server_.replies["getEventResults"] =
+                reply("{\"Result_1\": {\"ClassDesc\": \"H21\", \"Place\": \"3.\", \"RegNo\": \"ABC0001\", \"Time\": \"51:07\", \"Loss\": \"+ 4:01\"}}");
+            field<QPushButton>(form, "refresh")->click();
+            QTRY_COMPARE(text(form, "resultTime"), QStringLiteral("51:07"));
+            QCOMPARE(text(form, "resultPlace"), QStringLiteral("3"));
+            QVERIFY(status->text().isEmpty());
+            field<QLineEdit>(form, "resultsUrl")->setText("example.org/r");
+            form->grab().save(QDir::temp().filePath("fastroute_editevent_v2.png"));
+            field<QPushButton>(form, "create")->click();
+        });
+        window_->findChild<QAction*>("editEvent")->trigger();
+        QCOMPARE(read()["result"].toObject()["timeS"].toInt(), 3067);
+        QCOMPARE(read()["result"].toObject()["lossS"].toInt(), 241);
+        QCOMPARE(read()["resultsUrl"].toString(), QStringLiteral("http://example.org/r"));
+        QVERIFY(read()["night"].toBool());
+        for (const QString& r : server_.requests) QVERIFY(!r.contains("ABC0001"));
+        bool shown = false;
+        QTimer::singleShot(0, this, [&] {
+            QTRY_VERIFY(qobject_cast<EventInfoForm*>(QApplication::activeModalWidget()));
+            auto* form = qobject_cast<EventInfoForm*>(QApplication::activeModalWidget());
+            shown = field<QLabel>(form, "result")->text() == "3 of 1, 51:07, +4:01" && field<QLabel>(form, "course")->text().contains("17 controls");
+            form->grab().save(QDir::temp().filePath("fastroute_eventinfo_v2.png"));
+            form->reject();
+        });
+        window_->findChild<QAction*>("eventInfo")->trigger();
+        QVERIFY(shown);
+    }
+
+    void linksToTheSplits() {
+        QByteArray details = "{\"Status\": \"OK\", \"Data\": " + eventObject("1", "Jinolice", "50.001") + "}";
+        details.replace("{\"Name\": \"H21\"}", "{\"ID\": \"11\", \"Name\": \"H21\"}").replace("{\"Name\": \"D21\"}", "{\"ID\": \"12\", \"Name\": \"D21\"}");
+        server_.replies["getEvent1"] = details;
+        const QString splits = QStringLiteral("https://oris.ceskyorientak.cz/Mezicasy?compid=1&classid=%1");
+        const auto link = [](QWidget* form) { return field<QLineEdit>(form, "resultsUrl"); };
+        const auto setCategory = [](QWidget* form, const char* name) { field<QComboBox>(form, "category")->setEditText(name); };
+        const auto saved = [this] {
+            QFile f(database_ + QStringLiteral("/2026_05_02 OŽ Jinolice/event.json"));
+            return f.open(QIODevice::ReadOnly) ? QJsonDocument::fromJson(f.readAll()).object()["resultsUrl"].toString() : QString();
+        };
+        const auto edit = [this](const std::function<void(AddEventForm*)>& steps) {
+            bool done = false;
+            QTimer::singleShot(0, this, [&] {
+                QTRY_VERIFY(qobject_cast<AddEventForm*>(QApplication::activeModalWidget()));
+                auto* form = qobject_cast<AddEventForm*>(QApplication::activeModalWidget());
+                QTRY_COMPARE(field<QComboBox>(form, "category")->count(), 2);  // the event is loaded
+                steps(form);
+                field<QPushButton>(form, "create")->click();
+                done = true;
+            });
+            window_->findChild<QAction*>("editEvent")->trigger();
+            QVERIFY(done);
+        };
+        addEvent([&](AddEventForm* form) {
+            drop(form, {map_, route_});
+            QTRY_COMPARE(link(form)->text(), splits.arg(11));
+            setCategory(form, "D21");
+            QCOMPARE(link(form)->text(), splits.arg(12));
+            setCategory(form, "X");
+            QVERIFY(link(form)->text().isEmpty());
+            setCategory(form, "H21");
+            field<QPushButton>(form, "create")->click();
+        });
+        QCOMPARE(saved(), splits.arg(11));
+        edit([&](AddEventForm* form) {  // follows the category
+            QCOMPARE(link(form)->text(), splits.arg(11));
+            setCategory(form, "D21");
+        });
+        QCOMPARE(saved(), splits.arg(12));
+        edit([&](AddEventForm* form) {  // a typed link stays
+            link(form)->selectAll();
+            QTest::keyClicks(link(form), "https://example.org/r");
+            setCategory(form, "H21");
+        });
+        QCOMPARE(saved(), QStringLiteral("https://example.org/r"));
+        edit([&](AddEventForm* form) { setCategory(form, "D21"); });
+        QCOMPARE(saved(), QStringLiteral("https://example.org/r"));
+    }
+
     void lateRepliesKeepTypedText() {
         server_.holdDetails = true;
         addEvent([this](AddEventForm* form) {
@@ -521,7 +682,7 @@ private slots:
             QTRY_VERIFY_WITH_TIMEOUT(field<QLabel>(form, "status")->text().contains("could not be reached"), 10000);
             QVERIFY(!field<QPushButton>(form, "create")->isEnabled());
             QTest::keyClicks(field<QLineEdit>(form, "place"), "Doma");
-            QTest::keyClicks(field<QLineEdit>(form, "level"), "TR");
+            QTest::keyClicks(field<QComboBox>(form, "level"), "TR");
             QCOMPARE(field<QLineEdit>(form, "mapName")->text(), QStringLiteral("Les H21"));
             QVERIFY(field<QPushButton>(form, "create")->isEnabled());
             field<QPushButton>(form, "create")->click();
@@ -538,7 +699,7 @@ private slots:
             drop(form, {data.filePath("Slatina NOPB.jpg"), data.filePath("Afternoon_Run.gpx")});
             QTRY_VERIFY_WITH_TIMEOUT(!field<QLineEdit>(form, "place")->text().isEmpty(), 20000);
             QTRY_VERIFY_WITH_TIMEOUT(field<QComboBox>(form, "category")->count() > 0, 20000);
-            for (const char* n : {"name", "place", "level", "discipline", "organiser", "mapName"}) qInfo() << n << field<QLineEdit>(form, n)->text();
+            for (const char* n : {"name", "place", "organiser", "mapName"}) qInfo() << n << field<QLineEdit>(form, n)->text();
             qInfo() << field<QComboBox>(form, "match")->currentText() << field<QComboBox>(form, "category")->currentText();
             form->grab().save(QDir::temp().filePath("fastroute_addevent_live.png"));
             field<QPushButton>(form, "create")->click();

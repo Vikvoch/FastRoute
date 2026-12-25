@@ -78,6 +78,71 @@ private slots:
         QVERIFY(!parseEvent("{\"Status\": \"OK\", \"Data\": []}"));
     }
 
+    void linksToTheSplits() {
+        const auto e = parseEvent("{\"Status\": \"OK\", \"Data\": {\"ID\": \"9579\", \"Classes\": {\"Class_1\": {\"ID\": \"214007\", \"Name\": \"D10F\"},"
+                                  " \"Class_2\": {\"ID\": 214008, \"Name\": \"D10C\"}, \"Class_3\": {\"Name\": \"OPEN\"}}}}");
+        QVERIFY(e);
+        const QString url = splitsUrl(e->id, e->classIds.value("D10F"));
+        QCOMPARE(url, QStringLiteral("https://oris.ceskyorientak.cz/Mezicasy?compid=9579&classid=214007"));
+        QCOMPARE(e->classIds.value("D10C"), QStringLiteral("214008"));
+        QVERIFY(splitsUrl(e->id, e->classIds.value("OPEN")).isEmpty() && splitsUrl("", "1").isEmpty() && splitsUrl("1", "2\"><b>").isEmpty());
+        QVERIFY(isSplitsUrl(url) && !isSplitsUrl(eventUrl("9579")) && !isSplitsUrl(""));
+    }
+
+    void parsesCoursesAndSport() {
+        const auto e = parseEvent("{\"Status\": \"OK\", \"Data\": {\"ID\": \"7\", \"Sport\": {\"ID\": \"2\", \"NameCZ\": \"LOB\"}, \"Classes\": {"
+                                  "\"Class_1\": {\"Name\": \"H21C\", \"Distance\": \"4.90\", \"Climbing\": \"0\", \"Controls\": \"18\"},"
+                                  "\"Class_2\": {\"Name\": \"D10\", \"Distance\": \"0\", \"Climbing\": null}}}}");
+        QVERIFY(e);
+        QCOMPARE(e->sport, QStringLiteral("LOB"));
+        QCOMPARE(e->courses.size(), 1);  // nothing is known about D10
+        const database::Course c = e->courses.value("H21C");
+        QCOMPARE(c.lengthKm, 4.9);
+        QVERIFY(!c.climbM);  // 0: not filled in
+        QCOMPARE(c.controls, 18);
+        QCOMPARE(parseEvent("{\"Status\": \"OK\", \"Data\": {\"ID\": \"7\", \"Sport\": []}}")->sport, QString());
+    }
+
+    void readsTheMapDescription() {
+        const QString real = QStringLiteral("Trutnov – Kozí kameny, stav – podzim 2026, 1 : 10 000, E = 5m");
+        QCOMPARE(mapScale(real), 10000);
+        QCOMPARE(contourInterval(real), 5.0);
+        QCOMPARE(mapScale("Map 26, 1:4000, E 2,5 m"), 4000);
+        QCOMPARE(contourInterval("Map 26, 1:4000, E 2,5 m"), 2.5);
+        QCOMPARE(mapScale("Les 1:10.000 2026"), 10000);
+        QCOMPARE(mapScale("Les 1:10 000 2026"), 10000);
+        QVERIFY(!mapScale("Slatina 2021, 10 km") && !contourInterval("Slatina 5 m") && !mapScale("") && !mapScale("start 1:30"));
+    }
+
+    void findsTheResult() {
+        const auto row = [](int i, const char* c, const char* place, const char* reg, const char* time, const char* loss) {
+            return QStringLiteral("\"Result_%1\": {\"ClassDesc\": \"%2\", \"Place\": \"%3\", \"RegNo\": \"%4\", \"Time\": \"%5\", \"Loss\": \"%6\"}")
+                .arg(QString::number(i), c, place, reg, time, loss);
+        };
+        const QByteArray json = list({row(1, "H21C", "1.", "ABC0001", "45:12", ""), row(2, "H21C", "2.", "ABC0002", "102:03", "+ 56:51"),
+                                      row(3, "H21C", "", "ABC0003", "DISK", ""), row(4, "H21C", "", "ABC0004", "DNS", ""),
+                                      row(5, "OPEN", "MS", "ABC0002", "20:00", "+ 1:00"), row(6, "H21C", "", "", "50:00", "")});
+        auto r = parseResult(json, "abc 0002", "");
+        QVERIFY(r);
+        QCOMPARE(r->className, QStringLiteral("H21C"));
+        QCOMPARE(r->result, (database::Result{2, 4, 102 * 60 + 3, 56 * 60 + 51, QString()}));
+        r = parseResult(json, "ABC0002", "OPEN");
+        QCOMPARE(r->result, (database::Result{std::nullopt, 1, 1200, 60, "MS"}));
+        QCOMPARE(parseResult(json, "ABC0001", "H21C")->result.lossS, 0);
+        QCOMPARE(parseResult(json, "ABC0003", "H21C")->result, (database::Result{std::nullopt, 4, std::nullopt, std::nullopt, "DISK"}));
+        QVERIFY(!parseResult(json, "ABC0009", "H21C") && !parseResult(json, "", "H21C"));
+        QVERIFY(!parseResult("{\"Status\": \"OK\", \"Data\": []}", "ABC0001", ""));
+        QCOMPARE(database::parseDuration("1:02:03"), 3723);
+        QCOMPARE(database::durationText(3723), QStringLiteral("1:02:03"));
+        QCOMPARE(database::durationText(65), QStringLiteral("1:05"));
+        QVERIFY(!database::parseDuration("1:2") && !database::parseDuration("DISK") && !database::parseDuration("1:75"));
+    }
+
+    void guessesTheType() {
+        QVERIFY(isTraining("TC", "LD") && isTraining("", "STK") && !isTraining("OŽ", "MD") && !isTraining("", ""));
+        QVERIFY(isNight("NO") && !isNight("SP"));
+    }
+
     void stagesUseTheParentPosition() {
         auto events = *parseEventList(list({eventJson("1", "0", "0", ", \"ParentID\": \"9\""), eventJson("2", "0", "0", ", \"ParentID\": \"8\""), eventJson("9", "50", "16")}));
         QCOMPARE(missingParentIds(events), QStringList({"8"}));

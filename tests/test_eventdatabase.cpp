@@ -3,9 +3,11 @@
 
 #include "core/EventDatabase.h"
 
+#include <QJsonArray>
 #include <QJsonDocument>
 #include <QTemporaryDir>
 #include <QTimeZone>
+#include <QUuid>
 
 using namespace fr;
 using namespace fr::database;
@@ -29,6 +31,14 @@ class TestEventDatabase : public QObject {
         i.mapName = QStringLiteral("Špičák");
         i.category = "H21";
         i.orisId = "9579";
+        i.parentOrisId = "9500";
+        i.sport = "MTBO";
+        i.night = true;
+        i.course = {4.9, std::nullopt, 18};
+        i.result = {7, 31, 2712, 391, QString()};
+        i.mapScale = 10000;
+        i.contourInterval = 2.5;
+        i.resultsUrl = "https://example.org/results";
         return i;
     }
     static void write(const QString& f, const QByteArray& data) {
@@ -68,7 +78,11 @@ private slots:
         EventInfo expected = info();
         expected.mapFile = QStringLiteral("Špičák H21.JPG");
         expected.routeFile = "Afternoon_Run.gpx";
+        QVERIFY(!QUuid(i.uuid).isNull());
+        expected.uuid = i.uuid;
         QCOMPARE(i.toJson(), expected.toJson());
+        QCOMPARE(o["course"].toObject(), (QJsonObject{{"lengthKm", 4.9}, {"climbM", QJsonValue()}, {"controls", 18}}));
+        QCOMPARE(o["type"].toString(), QStringLiteral("race"));
         QCOMPARE(findOrisEvent(database_, info().date, "9579"), folders()[0]);
         QVERIFY(findOrisEvent(database_, info().date, "1").isEmpty());
         QVERIFY(findOrisEvent(database_, info().date, "").isEmpty());
@@ -93,6 +107,92 @@ private slots:
         QVERIFY_THROWS_EXCEPTION(fr::Exception, readEvent(c.folder));
         QVERIFY_THROWS_EXCEPTION(fr::Exception, saveEvent(c.folder, i));
         QCOMPARE(read(json), QByteArray("{broken"));
+    }
+
+    void upgradesVersion1() {
+        const CreatedEvent c = createEvent(database_, info(), map_, route_);
+        const QString json = c.folder + "/event.json";
+        write(json, "{\"formatVersion\": 1, \"date\": \"2025-01-02\", \"level\": \"OŽ\", \"discipline\": \"NO\", \"note\": \"mine\"}");
+        EventInfo i = readEvent(c.folder);
+        QVERIFY(i.uuid.isEmpty() && i.night && !i.training && i.course.isEmpty() && i.result.isEmpty());
+        QCOMPARE(i.sport, QStringLiteral("OB"));
+        const QString uuid = ensureUuid(c.folder);
+        QVERIFY(!QUuid(uuid).isNull());
+        QCOMPARE(ensureUuid(c.folder), uuid);
+        i = readEvent(c.folder);
+        i.discipline = "SP";  // a night sprint stays a night event
+        saveEvent(c.folder, i);
+        QVERIFY(readEvent(c.folder).night);
+        const QJsonObject o = QJsonDocument::fromJson(read(json)).object();
+        QCOMPARE(o["formatVersion"].toInt(), 2);
+        QCOMPARE(o["note"].toString(), QStringLiteral("mine"));
+        QCOMPARE(o["uuid"].toString(), uuid);
+    }
+
+    void linksSeveralMaps() {
+        const CreatedEvent c = createEvent(database_, info(), map_, route_);
+        const QString json = c.folder + "/event.json", first = QStringLiteral("Špičák H21.qrt");
+        const auto contents = [&] { return QJsonDocument::fromJson(read(json)).object(); };
+        QCOMPARE(contents()["formatVersion"].toInt(), 2);  // as before while there is one map
+        QVERIFY(!contents().contains("maps"));
+        QVERIFY(firstDocument(c.folder).isEmpty());  // not saved yet
+        write(c.documentFile, "first");
+        QCOMPARE(firstDocument(c.folder), first);
+
+        const EventMap second = addMap(c.folder, first, map_);
+        QCOMPARE(second.document, QStringLiteral("Špičák H21 2.qrt"));
+        QCOMPARE(second.mapFile, QStringLiteral("Špičák H21 2.JPG"));
+        QCOMPARE(read(c.folder + '/' + second.mapFile), QByteArray("map"));
+        QCOMPARE(contents()["formatVersion"].toInt(), 3);
+        // An old document from elsewhere is copied; one in the folder stays as it is.
+        const QString old = dir_->filePath("old.qrt");
+        write(old, "old");
+        const EventMap third = addMap(c.folder, first, old);
+        QCOMPARE(third.document, QStringLiteral("Špičák H21 3.qrt"));
+        QVERIFY(third.mapFile.isEmpty() && QFile::exists(old));
+        const QString inside = c.folder + "/mine.qrt";
+        write(inside, "mine");
+        QVERIFY(!isEventDocument(c.folder, "mine.qrt"));
+        QCOMPARE(addMap(c.folder, first, inside).document, QStringLiteral("mine.qrt"));
+        QVERIFY(isEventDocument(c.folder, "MINE.qrt") && isEventDocument(c.folder, first));
+        QVERIFY_THROWS_EXCEPTION(fr::Exception, addMap(c.folder, first, inside));
+        QVERIFY_THROWS_EXCEPTION(fr::Exception, addMap(c.folder, first, c.folder + "/missing/x.jpg"));
+
+        EventInfo i = readEvent(c.folder);
+        QCOMPARE(i.maps.size(), size_t(4));
+        QCOMPARE(i.maps[0], (EventMap{first, QStringLiteral("Špičák H21.JPG")}));
+        i.location = "Jinde";  // editing the details keeps the maps
+        saveEvent(c.folder, i);
+        QCOMPARE(readEvent(c.folder).maps, i.maps);
+
+        removeMap(c.folder, 0);  // the first one stays
+        QCOMPARE(readEvent(c.folder).maps.size(), size_t(4));
+        for (int n = 0; n < 3; n++) removeMap(c.folder, 1);
+        QVERIFY(!contents().contains("maps"));
+        QVERIFY(QFile::exists(inside) && QFile::exists(c.folder + '/' + second.mapFile));
+        // Not linked again: only the first one is the event's document.
+        QVERIFY(isEventDocument(c.folder, first) && !isEventDocument(c.folder, "mine.qrt"));
+    }
+
+    void createsAnEventWithSeveralMaps() {
+        const QString second = dir_->filePath("b.png"), route = dir_->filePath(QStringLiteral("Špičák H21 2.png"));
+        write(second, "second");
+        write(route, "route");
+        const CreatedEvent c = createEvent(database_, info(), map_, route, {second, map_});
+        const EventInfo i = readEvent(c.folder);
+        QCOMPARE(i.maps, (std::vector<EventMap>{{QStringLiteral("Špičák H21.qrt"), QStringLiteral("Špičák H21.JPG")},
+                                                {QStringLiteral("Špičák H21 2.qrt"), QStringLiteral("Špičák H21 2.png")},
+                                                {QStringLiteral("Špičák H21 3.qrt"), QStringLiteral("Špičák H21 3.JPG")}}));
+        QCOMPARE(read(c.folder + '/' + i.maps[1].mapFile), QByteArray("second"));
+        QCOMPARE(read(c.folder + '/' + i.maps[2].mapFile), QByteArray("map"));
+        QCOMPARE(read(c.routeFile), QByteArray("route"));  // got another name than the second map
+        QVERIFY_THROWS_EXCEPTION(fr::Exception, createEvent(database_, info(), map_, route_, QStringList(10, second)));
+    }
+
+    void readsOnlyNamesOfMaps() {
+        const EventInfo i = EventInfo::fromJson({{"maps", QJsonArray{QJsonObject{{"document", "../../secret.qrt"}, {"mapFile", "C:/x/y.jpg"}}}}});
+        QCOMPARE(i.maps[0].document, QStringLiteral("secret.qrt"));
+        QCOMPARE(i.maps[0].mapFile, QStringLiteral("y.jpg"));
     }
 
     void keepsRouteAndMapNamesApart() {

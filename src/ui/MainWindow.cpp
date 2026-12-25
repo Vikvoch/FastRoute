@@ -33,6 +33,7 @@
 #include <QKeyEvent>
 #include <QMouseEvent>
 #include <QRegularExpression>
+#include <QProcess>
 #include <QScrollBar>
 #include <QStyle>
 #include <QPainter>
@@ -111,6 +112,8 @@
 #include "ui/dialogs/AddEventForm.h"
 #include "ui/dialogs/CreateNewForm.h"
 #include "ui/dialogs/EventInfoForm.h"
+#include "ui/dialogs/DatabaseSettingsForm.h"
+#include "ui/dialogs/UploadEventForm.h"
 #include "ui/dialogs/ExceptionMessageBox.h"
 #include "ui/dialogs/ExportImageSizeAndQualitySelector.h"
 #include "ui/dialogs/ExportImageSizeSelector.h"
@@ -587,6 +590,7 @@ void MainWindow::initializeComponent() {
     logo->setObjectName("logo");
     logo->setPixmap(QIcon(":/logo/mark.svg").pixmap(QSize(26, 26), qApp->devicePixelRatio()));
     auto* wordmark = new QLabel(QStringLiteral("FastRoute"), header_);
+    wordmark_ = wordmark;
     wordmark->setObjectName("wordmark");
     headerLayout->addWidget(logo);
     headerLayout->addWidget(wordmark);
@@ -670,9 +674,9 @@ void MainWindow::initializeComponent() {
     menuSettingsLanguage_ = makeAction(QString());
     menuSettingsLanguage_->setIcon(theme::icon("language"));
     menuSettings_->addAction(menuSettingsLanguage_);
-    menuSettingsDatabaseFolder_ = makeAction(QString());
-    menuSettingsDatabaseFolder_->setIcon(theme::icon("open"));
-    menuSettings_->addAction(menuSettingsDatabaseFolder_);
+    menuSettingsDatabase_ = makeAction(QString());
+    menuSettingsDatabase_->setIcon(theme::icon("open"));
+    menuSettings_->addAction(menuSettingsDatabase_);
 
     menuHelp_ = menuBar_->addMenu(QString());
     menuHelpHelp_ = makeAction("menuHelpHelp");
@@ -706,7 +710,7 @@ void MainWindow::initializeComponent() {
     // Settings: no QuickRoute help, the original is credited in the About box.
     auto* helpMenu = new QMenu(this);
     helpMenu->addAction(menuSettingsLanguage_);
-    helpMenu->addAction(menuSettingsDatabaseFolder_);
+    helpMenu->addAction(menuSettingsDatabase_);
     helpMenu->addAction(menuHelpCheckForUpdates_);
     helpMenu->addAction(menuHelpAbout_);
     helpMenu->addSeparator();
@@ -746,7 +750,9 @@ void MainWindow::initializeComponent() {
     editEvent_->setObjectName("editEvent");
     eventInfo_ = new QAction(theme::icon("info"), QString(), this);
     eventInfo_->setObjectName("eventInfo");
-    toolStrip_->addActions({editEvent_, eventInfo_});
+    uploadEvent_ = new QAction(theme::icon("upload"), QString(), this);
+    uploadEvent_->setObjectName("uploadEvent");
+    toolStrip_->addActions({editEvent_, eventInfo_, uploadEvent_});
     headerLayout->addWidget(toolStrip_);
 
     // ---- Map tools as one segmented group (the zoom tools are replaced by the zoom buttons)
@@ -815,6 +821,7 @@ void MainWindow::initializeComponent() {
     settingsButton_->setMenu(helpMenu);
     viewBar_->addWidget(settingsButton_);
     headerLayout->addWidget(viewBar_);
+    for (QToolBar* b : {toolGroup_, viewBar_}) b->setSizePolicy(QSizePolicy::Fixed, b->sizePolicy().verticalPolicy());
     setMenuWidget(header_);
 
     // ---- Route style controls (the QuickRoute route appearance tool strip)
@@ -1137,7 +1144,9 @@ void MainWindow::initializeComponent() {
     connect(menuFileAddEvent_, &QAction::triggered, this, [this] { addEvent(); });
     connect(editEvent_, &QAction::triggered, this, &MainWindow::editEvent);
     connect(eventInfo_, &QAction::triggered, this, &MainWindow::showEventInfo);
-    connect(menuSettingsDatabaseFolder_, &QAction::triggered, this, [this] { AddEventForm::chooseDatabaseFolder(applicationSettings_, this); });
+    connect(uploadEvent_, &QAction::triggered, this, &MainWindow::uploadEvent);
+    startInstance = [](const QStringList& args) { return QProcess::startDetached(QCoreApplication::applicationFilePath(), args); };
+    connect(menuSettingsDatabase_, &QAction::triggered, this, [this] { DatabaseSettingsForm(applicationSettings_, this).exec(); });
     connect(menuFileOpen_, &QAction::triggered, this, &MainWindow::openDocumentShowDialog);
     connect(toolStripOpen_, &QAction::triggered, this, &MainWindow::openDocumentShowDialog);
     connect(menuFileSave_, &QAction::triggered, this, &MainWindow::saveDocument);
@@ -1303,7 +1312,7 @@ void MainWindow::retranslateUi() {
     menuToolsOpenMultipleFilesInGoogleEarth_->setText(tr("Open &multiple QuickRoute files in Google Earth..."));
     menuSettings_->setTitle(tr("&Settings"));
     menuSettingsLanguage_->setText(tr("&Language..."));
-    menuSettingsDatabaseFolder_->setText(tr("Database folder..."));
+    menuSettingsDatabase_->setText(tr("Event database..."));
     menuHelp_->setTitle(tr("&Help"));
     menuHelpHelp_->setText(tr("&Help..."));
     menuHelpAbout_->setText(tr("&About..."));
@@ -1313,6 +1322,7 @@ void MainWindow::retranslateUi() {
     toolStripOpen_->setToolTip(tr("Open (Ctrl+O)"));
     editEvent_->setText(tr("Edit event"));
     eventInfo_->setText(tr("Event information"));
+    uploadEvent_->setText(tr("Upload to the website"));
     toolStripSave_->setToolTip(tr("Save (Ctrl+S)"));
     toolStripUndo_->setToolTip(tr("Undo (Ctrl+Z)"));
     toolStripRedo_->setToolTip(tr("Redo (Ctrl+Y)"));
@@ -1506,6 +1516,9 @@ void MainWindow::addEvent(const std::vector<QString>& files) {
     showNewDocument(form);
     databaseDocumentFileName_ = event.documentFile;
     updateUI();
+    // The other maps of a map exchange.
+    const std::vector<database::EventMap> maps = database::readEvent(event.folder).maps;
+    for (size_t i = 1; i < maps.size(); i++) startForMap(QDir(event.folder).filePath(maps[i].document));
 }
 
 QString MainWindow::eventFolder() const {
@@ -1519,8 +1532,12 @@ QString MainWindow::eventFolder() const {
 void MainWindow::editEvent() {
     if (!canvas_->document()) return;
     AddEventForm form(applicationSettings_, this);
+    form.setOpenDocument([this] { return eventDocument(); }, [this](const QString& fileName) { startForMap(fileName); });
+    const auto openAddedMaps = [this, &form] {
+        for (const QString& document : form.addedMaps()) startForMap(QDir(eventFolder()).filePath(document));
+    };
     if (const QString folder = eventFolder(); !folder.isEmpty()) {
-        if (form.editEvent(folder)) form.exec();
+        if (form.editEvent(folder) && form.exec() == QDialog::Accepted) openAddedMaps();
         return;
     }
     const QString documentName = canvas_->document()->fileName();
@@ -1530,8 +1547,9 @@ void MainWindow::editEvent() {
         const QString fileName = canvas_->document()->fileName();
         return fileName.isEmpty() ? QString() : QFileInfo(fileName).absolutePath();
     });
-    form.exec();
+    const bool accepted = form.exec() == QDialog::Accepted;
     updateUI();
+    if (accepted) openAddedMaps();
 }
 
 database::EventInfo MainWindow::documentEventInfo() const {
@@ -1561,6 +1579,116 @@ void MainWindow::showEventInfo() {
         return;
     }
     EventInfoForm(event, folder, this).exec();
+}
+
+void MainWindow::uploadEvent() {
+    if (!canvas_->document() || !canvas_->currentSession()) return;
+    const auto configured = [this] { return !applicationSettings_->databaseUrl().isEmpty() && !applicationSettings_->databaseToken().isEmpty(); };
+    if (!configured()) DatabaseSettingsForm(applicationSettings_, this).exec();
+    if (!configured()) return;
+    if (eventFolder().isEmpty()) editEvent();  // the website needs the event's details
+    const QString folder = eventFolder();
+    if (folder.isEmpty()) return;
+    try {
+        std::vector<exporters::DatabaseExporter::MapSource> maps;
+        if (database::isEventDocument(folder, eventDocument())) {
+            maps = mapsToUpload(folder);
+        } else {
+            QMessageBox question(QMessageBox::Question, uploadEvent_->text(),
+                                 tr("This document is not one of the event's maps. Uploading only this map replaces the maps on the website."), QMessageBox::Cancel, this);
+            const QPushButton* add = question.addButton(tr("Add to the event"), QMessageBox::AcceptRole);
+            const QPushButton* only = question.addButton(tr("Upload only this map"), QMessageBox::DestructiveRole);
+            question.exec();
+            if (question.clickedButton() == add) {
+                const QString first = database::firstDocument(folder);
+                database::addMap(folder, first.isEmpty() ? database::otherDocuments(folder, eventDocument()).value(0) : first, QDir(folder).filePath(eventDocument()));
+                maps = mapsToUpload(folder);
+            } else if (question.clickedButton() != only) {
+                return;
+            }
+            if (maps.empty()) maps.push_back({canvas_->currentSession(), canvas_->document()->map(), QFileInfo(eventDocument()).completeBaseName() + QStringLiteral(".qrt"), std::nullopt, std::nullopt});
+        }
+        UploadEventForm(applicationSettings_, maps, folder, this).exec();
+    } catch (const fr::Exception& e) {
+        QMessageBox::critical(this, uploadEvent_->text(), e.message());
+    }
+}
+
+QString MainWindow::eventDocument() const {
+    const QString fileName = canvas_->document()->fileName();
+    return QFileInfo(fileName.isNull() ? databaseDocumentFileName_ : fileName).fileName();
+}
+
+std::vector<exporters::DatabaseExporter::MapSource> MainWindow::mapsToUpload(const QString& folder) const {
+    const database::EventInfo event = database::readEvent(folder);
+    if (event.maps.empty()) return {{canvas_->currentSession(), canvas_->document()->map(), event.mapFile, std::nullopt, std::nullopt}};
+    std::vector<exporters::DatabaseExporter::MapSource> result;
+    for (size_t i = 0; i < event.maps.size(); i++) {
+        const database::EventMap& map = event.maps[i];
+        exporters::DatabaseExporter::MapSource source{canvas_->currentSession(), canvas_->document()->map(), map.mapFile.isEmpty() ? map.document : map.mapFile, std::nullopt, std::nullopt};
+        if (map.document.compare(eventDocument(), Qt::CaseInsensitive) != 0) {
+            const QString fileName = QDir(folder).filePath(map.document);
+            if (!QFileInfo(fileName).isFile()) throw Exception(tr("Map %1 is not saved yet. Open it in Edit event, adjust and cut the route and save it.").arg(i + 1));
+            const DocumentPtr doc = Document::open(fileName, applicationSettings_->defaultDocumentSettings()->copy());
+            if (!doc || !doc->sessions() || doc->sessions()->count() == 0) throw Exception(tr("Could not read the file \"%1\".").arg(map.document));
+            source.session = (*doc->sessions())[0];
+            source.map = doc->map();
+        }
+        result.push_back(source);
+    }
+    return result;
+}
+
+void MainWindow::startForMap(const QString& fileName) {
+    applicationSettings_->save();  // the other one reads them
+    if (!startInstance({QStringLiteral("/map"), QDir::toNativeSeparators(fileName)}))
+        QMessageBox::critical(this, editEvent_->text(), tr("Could not open \"%1\" in another window.").arg(QFileInfo(fileName).fileName()));
+}
+
+void MainWindow::fitHeader() {
+    const std::vector<QWidget*> optional{wordmark_, zoomOutButton_, zoomInButton_};
+    for (QWidget* w : optional) w->show();
+    for (QToolBar* b : {toolStrip_, toolGroup_, viewBar_}) b->layout()->invalidate();
+    for (QWidget* w : optional) {
+        zoomGroup_->layout()->invalidate();
+        header_->layout()->invalidate();
+        if (header_->layout()->sizeHint().width() <= width()) break;
+        w->hide();
+    }
+}
+
+void MainWindow::openEventMap(const QString& fileName) {
+    if (QFileInfo(fileName).isFile()) {
+        openDocumentWithFileName(fileName, false);
+        return;
+    }
+    const QString folder = QFileInfo(fileName).absolutePath(), document = QFileInfo(fileName).fileName();
+    try {
+        for (const database::EventMap& map : database::readEvent(folder).maps)
+            if (map.document.compare(document, Qt::CaseInsensitive) == 0) return createMapDocument(folder, map);
+        throw Exception(tr("Could not read the file \"%1\".").arg(document));
+    } catch (const fr::Exception& e) {
+        QMessageBox::critical(this, editEvent_->text(), e.message());
+    }
+}
+
+void MainWindow::createMapDocument(const QString& folder, const database::EventMap& map) {
+    const QDir dir(folder);
+    const database::EventInfo event = database::readEvent(folder);
+    if (map.mapFile.isEmpty()) throw Exception(tr("Could not read the file \"%1\".").arg(map.document));
+    CreateNewForm form(QString(), applicationSettings_, this);
+    initPersons(form);
+    form.setMapImageFileName(dir.filePath(map.mapFile));
+    if (const QString routeFile = dir.filePath(event.routeFile); !event.routeFile.isEmpty() && QFileInfo(routeFile).isFile()) {
+        form.setRouteFileName(routeFile);
+        if (!form.importFiles()) return;
+    } else if (form.exec() != QDialog::Accepted) {
+        // An event described later may not have the recorded file, and the routes of its other maps may be cut.
+        return;
+    }
+    showNewDocument(form);
+    databaseDocumentFileName_ = dir.filePath(map.document);
+    updateUI();
 }
 
 void MainWindow::initPersons(CreateNewForm& form) {
@@ -2210,7 +2338,9 @@ void MainWindow::updateUI() {
     const DocumentPtr& doc = canvas_->document();
     const bool hasDoc = doc != nullptr;
     if (hasDoc)
-        setWindowTitle((doc->fileName().isNull() ? Strings::Untitled() : QFileInfo(doc->fileName()).fileName()) + " - " + QStringLiteral("FastRoute"));
+        setWindowTitle((!doc->fileName().isNull()                ? QFileInfo(doc->fileName()).fileName()
+                        : !databaseDocumentFileName_.isEmpty() ? QFileInfo(databaseDocumentFileName_).fileName()
+                                                               : Strings::Untitled()) + " - " + QStringLiteral("FastRoute"));
     else
         setWindowTitle(QStringLiteral("FastRoute"));
     menuFileSave_->setEnabled(hasDoc);
@@ -2228,6 +2358,7 @@ void MainWindow::updateUI() {
     toolStripSave_->setEnabled(hasDoc);
     editEvent_->setVisible(hasDoc);
     eventInfo_->setVisible(hasDoc);
+    uploadEvent_->setVisible(hasDoc);
     toolStripUndo_->setEnabled(!undoStack_.empty());
     toolStripRedo_->setEnabled(!redoStack_.empty());
     toolStripZoom_->setEnabled(hasDoc);
@@ -2366,6 +2497,7 @@ void MainWindow::updateUI() {
         }
     });
     updatingUINowCounter_--;
+    QTimer::singleShot(0, this, &MainWindow::fitHeader);  // when the toolbars know their new size
 }
 
 void MainWindow::setRouteStyleExpanded(bool expanded) {
@@ -3315,6 +3447,10 @@ void MainWindow::handleCommandLine(const QStringList& args) {
         openInGoogleEarthFromCommandLine(args[1]);
         return;
     }
+    if (args.size() == 2 && args[0].toLower() == "/map") {
+        openEventMap(args[1]);
+        return;
+    }
     if (args.size() == 1 && !openDocumentWithFileName(args[0], false)) newDocument(args[0]);
 }
 
@@ -3408,6 +3544,7 @@ void MainWindow::closeEvent(QCloseEvent* e) {
 
 void MainWindow::resizeEvent(QResizeEvent* e) {
     QMainWindow::resizeEvent(e);
+    fitHeader();
     calculateMomentaneousInfoLabelRectangles();
 }
 

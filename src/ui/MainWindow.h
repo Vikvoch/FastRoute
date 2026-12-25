@@ -3,10 +3,12 @@
 
 #include <QMainWindow>
 #include <QPointer>
+#include <functional>
 #include <optional>
 #include <vector>
 
 #include "core/EventDatabase.h"
+#include "core/exporters/DatabaseExporter.h"
 #include "core/Foundation.h"
 #include "core/Fwd.h"
 #include "ui/widgets/Canvas.h"
@@ -70,6 +72,8 @@ public:
     LineGraphControl* lineGraphControl() const { return lineGraph_; }
     bool documentChanged() const { return documentChanged_; }
     void setDocumentChangedForTest(bool v) { documentChanged_ = v; }
+    // FastRoute: starts another FastRoute with these arguments; replaced by tests.
+    std::function<bool(const QStringList&)> startInstance;
 
 protected:
     void closeEvent(QCloseEvent* e) override;
@@ -107,6 +111,18 @@ private:
     database::EventInfo documentEventInfo() const;
     void editEvent();
     void showEventInfo();
+    void uploadEvent();
+    // The maps of an event with a map exchange are each open in their own FastRoute. `fileName` is the map's document;
+    // openEventMap() creates it from the image and the recorded route if it is not saved yet.
+    void startForMap(const QString& fileName);
+    void openEventMap(const QString& fileName);
+    void createMapDocument(const QString& folder, const database::EventMap& map);
+    // FastRoute: hides what the header can do without when the window is too narrow for all the buttons.
+    void fitHeader();
+    // The open document as it is on the screen, the others from their files. Throws fr::Exception.
+    std::vector<exporters::DatabaseExporter::MapSource> mapsToUpload(const QString& folder) const;
+    // The name of the open document's file in the event's folder, also before it is saved.
+    QString eventDocument() const;
     void initColorRangeIntervals();
     static std::vector<double> getAutoAdjustColorRangeIntervalPercentages(WaypointAttribute attribute);
     void openDocumentShowDialog();
@@ -227,6 +243,7 @@ private:
     Canvas* canvas_ = nullptr;
     // Header bar and map overlays (FastRoute layout)
     QWidget* header_ = nullptr;
+    QWidget* wordmark_ = nullptr;
     QMenuBar* menuBar_ = nullptr;
     QToolBar* toolGroup_ = nullptr;
     QToolBar* viewBar_ = nullptr;
@@ -327,6 +344,7 @@ private:
     QAction* menuFileAddEvent_ = nullptr;  // FastRoute
     QAction* editEvent_ = nullptr;         // FastRoute
     QAction* eventInfo_ = nullptr;        // FastRoute
+    QAction* uploadEvent_ = nullptr;      // FastRoute
     QAction* menuFileOpen_ = nullptr;
     QAction* menuFileSave_ = nullptr;
     QAction* menuFileSaveAs_ = nullptr;
@@ -348,7 +366,7 @@ private:
     QAction* menuToolsOpenInGoogleEarth_ = nullptr;
     QAction* menuToolsOpenMultipleFilesInGoogleEarth_ = nullptr;
     QAction* menuSettingsLanguage_ = nullptr;
-    QAction* menuSettingsDatabaseFolder_ = nullptr;  // FastRoute
+    QAction* menuSettingsDatabase_ = nullptr;  // FastRoute
     QAction* menuHelpHelp_ = nullptr;
     QAction* menuHelpAbout_ = nullptr;
     QAction* menuHelpCheckForUpdates_ = nullptr;  // FastRoute

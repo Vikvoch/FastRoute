@@ -6,6 +6,13 @@ Maintained by the coding agents (see AGENTS.md); `tools\release.cmd` turns [Unre
 
 ## [Unreleased]
 
+- New: upload the open event with its map and route to your event database website from the toolbar.
+- New: map exchange. Add all the maps of an event at once; each opens in its own window, where you cut the route to the part run on it. Link more maps later in Edit event. They are uploaded as one event from any of the windows.
+- Fixed: tools and buttons no longer disappear from the toolbar in a narrow window.
+- New: events also store the type (race or training), sport, night, course, result, map scale and a link to the results; the course, your result and the link to the splits of your class are filled in from ORIS.
+- New: choose the event level and the discipline from the ORIS lists.
+- New: event database settings: the folder, your registration number and the website.
+
 ## [0.1.0] - 2026-12-23
 
 - New: event database. Add an event from a map and a route file in any supported format; the event details are filled in from ORIS.

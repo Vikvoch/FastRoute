@@ -1,5 +1,6 @@
 #include "core/ApplicationSettings.h"
 
+#include "core/SecretText.h"
 #include "core/DocumentSettings.h"
 #include "core/PublishMapSettingsItem.h"
 #include "core/SessionPerson.h"
@@ -309,6 +310,9 @@ QJsonObject ApplicationSettings::toJson() const {
     o["checkForUpdates"] = checkForUpdates_;
     o["lastUpdateCheck"] = lastUpdateCheck_;
     o["databaseFolder"] = databaseFolder_;
+    o["orisRegistration"] = orisRegistration_;
+    o["databaseUrl"] = databaseUrl_;
+    o["databaseTokenProtected"] = protectedDatabaseToken_;
     QJsonObject folders;
     for (const auto& [type, folder] : initialFolders_) folders[toString(type)] = folder;
     o["initialFolders"] = folders;
@@ -356,6 +360,9 @@ ApplicationSettingsPtr ApplicationSettings::fromJson(const QJsonObject& o) {
     s->checkForUpdates_ = json::toBool(o, "checkForUpdates", true);
     s->lastUpdateCheck_ = json::toString(o, "lastUpdateCheck", QString());
     s->databaseFolder_ = json::toString(o, "databaseFolder", json::toString(o, "diaryFolder", QString()));  // former name
+    s->orisRegistration_ = json::toString(o, "orisRegistration", QString());
+    s->databaseUrl_ = json::toString(o, "databaseUrl", QString());
+    s->protectedDatabaseToken_ = json::toString(o, "databaseTokenProtected", QString());
     const QJsonObject folders = o.value("initialFolders").toObject();
     for (auto it = folders.begin(); it != folders.end(); ++it)
         if (const auto type = fileDialogTypeFromString(it.key())) s->initialFolders_[*type] = it.value().toString();
@@ -364,6 +371,10 @@ ApplicationSettingsPtr ApplicationSettings::fromJson(const QJsonObject& o) {
     s->momentaneousInfoPropertyTypes_ = selectableFromJson(o.value("momentaneousInfoPropertyTypes"));
     return s;
 }
+
+QString ApplicationSettings::databaseToken() const { return secret::unprotect(protectedDatabaseToken_); }
+
+void ApplicationSettings::setDatabaseToken(const QString& v) { protectedDatabaseToken_ = secret::protect(v); }
 
 QString ApplicationSettings::settingsFileName() {
     return QDir(QStandardPaths::writableLocation(QStandardPaths::AppDataLocation)).filePath("settings.json");
