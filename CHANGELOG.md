@@ -6,6 +6,8 @@ Maintained by the coding agents (see AGENTS.md); `tools\release.cmd` turns [Unre
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-25
+
 - New: upload the open event with its map and route to your event database website from the toolbar.
 - New: map exchange. Add all the maps of an event at once; each opens in its own window, where you cut the route to the part run on it. Link more maps later in Edit event. They are uploaded as one event from any of the windows.
 - Fixed: tools and buttons no longer disappear from the toolbar in a narrow window.
