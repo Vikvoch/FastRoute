@@ -35,8 +35,8 @@
 #include <QFileDialog>
 #include <QFileInfo>
 #include <QFileSystemModel>
+#include <QFrame>
 #include <QGridLayout>
-#include <QGroupBox>
 #include <QHBoxLayout>
 #include <QLabel>
 #include <QLineEdit>
@@ -49,6 +49,7 @@
 #include <QSpinBox>
 #include <QStandardPaths>
 #include <QTemporaryFile>
+#include <QTimer>
 #include <QUrl>
 #include <QVBoxLayout>
 
@@ -120,21 +121,7 @@ CreateNewForm::CreateNewForm(const QString& initialRouteFileName, const Applicat
         supportedMapImageFileFormats_[0] =
             std::make_shared<FileFormat>(description + " (" + shown.join("; ") + ")|" + patterns.join(';'));
     }
-    {
-        const QSignalBlocker b(mapImageFileFormatComboBox_);
-        for (const auto& f : supportedMapImageFileFormats_) mapImageFileFormatComboBox_->addItem(f->toString());
-        mapImageFileFormatComboBox_->setCurrentIndex(0);
-    }
     supportedRouteFileFormats_ = SupportedImportFormatManager::getSupportedRouteFileFormats();
-    {
-        const QSignalBlocker b(routeFileFormatComboBox_);
-        for (const auto& f : supportedRouteFileFormats_) routeFileFormatComboBox_->addItem(f->toString());
-        routeFileFormatComboBox_->setCurrentIndex(0);
-    }
-    // FastRoute: direct GPS device reading is out of scope - routes always come from a file.
-    routeFromGpsDevice_->hide();
-    routeGpsDevice_->hide();
-    refreshButton_->hide();
     routeFromFile_->setChecked(true);
     if (!initialRouteFileName.isNull()) routeFileName_->setEditText(initialRouteFileName);
     initialTransformation_ = std::make_shared<Transformation>();
@@ -151,32 +138,36 @@ void CreateNewForm::initializeComponent() {
     setWindowTitle(tr("New document"));
     setWindowFlag(Qt::WindowContextHelpButtonHint, false);
 
+    // FastRoute: the files are chosen like in Add event.
+    auto* files = new QFrame(this);
+    files->setObjectName("dropArea");
+    files->setStyleSheet(QStringLiteral("QFrame#dropArea { border: 1px dashed #B9C1CA; border-radius: 6px; }"));
+    auto* dropLabel = new QLabel(tr("Drop the map image and the route file here"), files);
+    dropLabel->setAlignment(Qt::AlignCenter);
+
+    const auto fileCombo = [files](const char* objectName) {
+        auto* combo = new QComboBox(files);
+        combo->setObjectName(QLatin1String(objectName));
+        combo->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
+        combo->setMinimumContentsLength(20);
+        combo->setEditable(true);
+        combo->setInsertPolicy(QComboBox::NoInsert);
+        combo->setMinimumWidth(420);
+        setupFileSystemCompleter(combo);
+        return combo;
+    };
+
     // --- Map image ---
-    mapImageGroup_ = new QGroupBox(tr("Map image"), this);
-    mapImageFromFile_ = new QLabel(tr("From &file:"), mapImageGroup_);
-    mapImageFileName_ = new QComboBox(mapImageGroup_);
-    mapImageFileName_->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
-    mapImageFileName_->setMinimumContentsLength(20);
-    mapImageFileName_->setEditable(true);
-    mapImageFileName_->setInsertPolicy(QComboBox::NoInsert);
-    mapImageFileName_->setMinimumWidth(491);
-    mapImageFileName_->setAcceptDrops(true);
-    mapImageFileName_->lineEdit()->setAcceptDrops(false);
-    setupFileSystemCompleter(mapImageFileName_);
-    mapImageFromFile_->setBuddy(mapImageFileName_);
-    mapImageFileNameBrowse_ = new QPushButton(tr("&Browse..."), mapImageGroup_);
-    mapImageFileNameBrowse_->setMinimumWidth(97);
-    mapImageFileFormatLabel_ = new QLabel(tr("File forma&t:"), mapImageGroup_);
-    mapImageFileFormatComboBox_ = new QComboBox(mapImageGroup_);
-    mapImageFileFormatComboBox_->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
-    mapImageFileFormatComboBox_->setMinimumContentsLength(20);
-    mapImageFileFormatLabel_->setBuddy(mapImageFileFormatComboBox_);
-    imageSizeLabel_ = new QLabel(mapImageGroup_);
+    auto* mapLabel = new QLabel(tr("Map"), files);
+    mapImageFileName_ = fileCombo("mapFile");
+    mapImageFileNameBrowse_ = new QPushButton(tr("Browse..."), files);
+    mapImageFileNameBrowse_->setObjectName("browseMap");
+    imageSizeLabel_ = new QLabel(files);
     imageSizeLabel_->setTextFormat(Qt::RichText);
     imageSizeLabel_->setTextInteractionFlags(Qt::LinksAccessibleByMouse | Qt::LinksAccessibleByKeyboard);
 
     // FastRoute: PDF page / resolution.
-    pdfOptions_ = new QWidget(mapImageGroup_);
+    pdfOptions_ = new QWidget(files);
     auto* pdfLayout = new QHBoxLayout(pdfOptions_);
     pdfLayout->setContentsMargins(0, 0, 0, 0);
     auto* pdfPageLabel = new QLabel(tr("PDF &page:"), pdfOptions_);
@@ -201,75 +192,45 @@ void CreateNewForm::initializeComponent() {
     pdfLayout->addStretch();
     pdfOptions_->setVisible(false);
 
-    auto* mapLayout = new QGridLayout(mapImageGroup_);
-    mapLayout->setHorizontalSpacing(6);
-    mapLayout->setColumnMinimumWidth(0, 100);
-    mapLayout->addWidget(mapImageFromFile_, 0, 0);
-    mapLayout->addWidget(mapImageFileName_, 0, 1);
-    mapLayout->addWidget(mapImageFileNameBrowse_, 0, 2);
-    mapLayout->addWidget(mapImageFileFormatLabel_, 1, 0);
-    mapLayout->addWidget(mapImageFileFormatComboBox_, 1, 1);
-    mapLayout->addWidget(pdfOptions_, 2, 1);
-    mapLayout->addWidget(imageSizeLabel_, 3, 1);
-    mapLayout->setColumnStretch(1, 1);
-
     // --- Route ---
-    routeGroup_ = new QGroupBox(tr("Route"), this);
-    routeFromGpsDevice_ = new QRadioButton(tr("From &GPS device:"), routeGroup_);
-    routeFromGpsDevice_->setChecked(true);
-    routeGpsDevice_ = new QComboBox(routeGroup_);
-    routeGpsDevice_->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
-    routeGpsDevice_->setMinimumContentsLength(20);
-    routeGpsDevice_->setMinimumWidth(491);
-    refreshButton_ = new QPushButton(tr("&Refresh"), routeGroup_);
-    refreshButton_->setMinimumWidth(97);
-    routeFromFile_ = new QRadioButton(tr("From fil&e:"), routeGroup_);
-    routeFileName_ = new QComboBox(routeGroup_);
-    routeFileName_->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
-    routeFileName_->setMinimumContentsLength(20);
-    routeFileName_->setEditable(true);
-    routeFileName_->setInsertPolicy(QComboBox::NoInsert);
-    setupFileSystemCompleter(routeFileName_);
-    routeFileNameBrowse_ = new QPushButton(tr("Bro&wse..."), routeGroup_);
-    routeFileNameBrowse_->setMinimumWidth(97);
-    routeFileFormatLabel_ = new QLabel(tr("File for&mat:"), routeGroup_);
-    routeFileFormatComboBox_ = new QComboBox(routeGroup_);
-    routeFileFormatComboBox_->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
-    routeFileFormatComboBox_->setMinimumContentsLength(20);
-    routeFileFormatLabel_->setBuddy(routeFileFormatComboBox_);
-
-    auto* routeLayout = new QGridLayout(routeGroup_);
-    routeLayout->setHorizontalSpacing(6);
-    routeLayout->setColumnMinimumWidth(0, 100);
-    routeLayout->addWidget(routeFromGpsDevice_, 0, 0);
-    routeLayout->addWidget(routeGpsDevice_, 0, 1);
-    routeLayout->addWidget(refreshButton_, 0, 2);
-    routeLayout->addWidget(routeFromFile_, 1, 0);
-    routeLayout->addWidget(routeFileName_, 1, 1);
-    routeLayout->addWidget(routeFileNameBrowse_, 1, 2);
-    routeLayout->addWidget(routeFileFormatLabel_, 2, 0);
-    routeLayout->addWidget(routeFileFormatComboBox_, 2, 1);
-    routeLayout->setColumnStretch(1, 1);
+    auto* routeLabel = new QLabel(tr("Route"), files);
+    routeFileName_ = fileCombo("routeFile");
+    routeFileNameBrowse_ = new QPushButton(tr("Browse..."), files);
+    routeFileNameBrowse_->setObjectName("browseRoute");
+    // FastRoute: direct GPS device reading is out of scope - routes always come from a file.
+    routeFromGpsDevice_ = new QRadioButton(files);
+    routeGpsDevice_ = new QComboBox(files);
+    refreshButton_ = new QPushButton(files);
+    routeFromFile_ = new QRadioButton(files);
+    for (QWidget* w : std::initializer_list<QWidget*>{routeFromGpsDevice_, routeGpsDevice_, refreshButton_, routeFromFile_}) w->hide();
 
     // --- Person ---
-    personGroup_ = new QGroupBox(tr("Person"), this);
-    personNameLabel_ = new QLabel(tr("&Name:"), personGroup_);
-    persons_ = new QComboBox(personGroup_);
+    auto* personNameLabel = new QLabel(tr("&Name:"), this);
+    persons_ = new QComboBox(this);
     persons_->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
     persons_->setMinimumContentsLength(20);
     persons_->setEditable(true);
     persons_->setInsertPolicy(QComboBox::NoInsert);
-    persons_->setMinimumWidth(491);
-    personNameLabel_->setBuddy(persons_);
-    auto* personLayout = new QGridLayout(personGroup_);
-    personLayout->setHorizontalSpacing(6);
-    personLayout->setColumnMinimumWidth(0, 100);
-    personLayout->addWidget(personNameLabel_, 0, 0);
-    personLayout->addWidget(persons_, 0, 1);
-    personLayout->setColumnMinimumWidth(2, 97);
-    personLayout->setColumnStretch(1, 1);
-    // Align the label column of the person group with the other groups.
-    personLayout->addItem(new QSpacerItem(97, 0), 0, 2);
+    personNameLabel->setBuddy(persons_);
+
+    auto* filesLayout = new QGridLayout(files);
+    filesLayout->setContentsMargins(10, 8, 10, 10);
+    filesLayout->setSpacing(6);
+    filesLayout->addWidget(dropLabel, 0, 0, 1, 3);
+    filesLayout->addWidget(mapLabel, 1, 0);
+    filesLayout->addWidget(mapImageFileName_, 1, 1);
+    filesLayout->addWidget(mapImageFileNameBrowse_, 1, 2);
+    filesLayout->addWidget(pdfOptions_, 2, 1);
+    filesLayout->addWidget(imageSizeLabel_, 3, 1);
+    filesLayout->addWidget(routeLabel, 4, 0);
+    filesLayout->addWidget(routeFileName_, 4, 1);
+    filesLayout->addWidget(routeFileNameBrowse_, 4, 2);
+    filesLayout->setColumnStretch(1, 1);
+
+    auto* personLayout = new QHBoxLayout;
+    personLayout->setSpacing(8);
+    personLayout->addWidget(personNameLabel);
+    personLayout->addWidget(persons_, 1);
 
     ok_ = new QPushButton(tr("OK"), this);
     ok_->setDefault(true);
@@ -280,43 +241,39 @@ void CreateNewForm::initializeComponent() {
     buttons->addWidget(cancel_);
 
     auto* layout = new QVBoxLayout(this);
-    layout->setContentsMargins(12, 12, 6, 10);
-    layout->addWidget(mapImageGroup_);
-    layout->addWidget(routeGroup_);
-    layout->addWidget(personGroup_);
+    layout->setContentsMargins(12, 12, 12, 12);
+    layout->setSpacing(8);
+    layout->addWidget(files);
+    layout->addLayout(personLayout);
     layout->addStretch();
     layout->addLayout(buttons);
     layout->setSizeConstraint(QLayout::SetFixedSize);  // MinimumSize == MaximumSize in the original
 
     // Tab order like the designer (map, route, person, OK, Cancel).
     setTabOrder(mapImageFileName_, mapImageFileNameBrowse_);
-    setTabOrder(mapImageFileNameBrowse_, mapImageFileFormatComboBox_);
-    setTabOrder(mapImageFileFormatComboBox_, pdfPage_);
+    setTabOrder(mapImageFileNameBrowse_, pdfPage_);
     setTabOrder(pdfPage_, pdfDpi_);
-    setTabOrder(pdfDpi_, routeFromGpsDevice_);
-    setTabOrder(routeFromGpsDevice_, routeGpsDevice_);
-    setTabOrder(routeGpsDevice_, refreshButton_);
-    setTabOrder(refreshButton_, routeFromFile_);
-    setTabOrder(routeFromFile_, routeFileName_);
+    setTabOrder(pdfDpi_, routeFileName_);
     setTabOrder(routeFileName_, routeFileNameBrowse_);
-    setTabOrder(routeFileNameBrowse_, routeFileFormatComboBox_);
-    setTabOrder(routeFileFormatComboBox_, persons_);
+    setTabOrder(routeFileNameBrowse_, persons_);
     setTabOrder(persons_, ok_);
     setTabOrder(ok_, cancel_);
 
     connect(ok_, &QPushButton::clicked, this, &CreateNewForm::okClick);
     connect(cancel_, &QPushButton::clicked, this, &QDialog::reject);
-    connect(mapImageFileNameBrowse_, &QPushButton::clicked, this, &CreateNewForm::mapImageFileNameBrowseClick);
-    connect(routeFileNameBrowse_, &QPushButton::clicked, this, &CreateNewForm::routeFileNameBrowseClick);
+    connect(mapImageFileNameBrowse_, &QPushButton::clicked, this, [this] { browseFiles(false); });
+    connect(routeFileNameBrowse_, &QPushButton::clicked, this, [this] { browseFiles(true); });
     connect(routeFromFile_, &QRadioButton::toggled, this, [this] { updateUI(); });
     connect(routeFromGpsDevice_, &QRadioButton::toggled, this, &CreateNewForm::routeFromGpsDeviceCheckedChanged);
-    connect(routeFileName_, &QComboBox::editTextChanged, this, [this] { updateRouteFileFormat(); });
-    connect(mapImageFileName_, &QComboBox::editTextChanged, this, [this] { updateMapImageFileFormat(); });
     connect(mapImageFileName_, &QComboBox::activated, this, [this] { loadImage(); });  // SelectedValueChanged
     connect(refreshButton_, &QPushButton::clicked, this, &CreateNewForm::refreshButtonClick);
     connect(imageSizeLabel_, &QLabel::linkActivated, this, [this] { imageSizeLabelLinkClicked(); });
     connect(pdfPage_, &QSpinBox::valueChanged, this, [this] { pdfOptionsChanged(); });
     connect(pdfDpi_, &QSpinBox::valueChanged, this, [this] { pdfOptionsChanged(); });
+
+    // FastRoute: files dropped anywhere, also on a field, go to the window.
+    for (QWidget* w : findChildren<QWidget*>()) w->setAcceptDrops(false);
+    setAcceptDrops(true);
 
     mapImageFileName_->installEventFilter(this);
     mapImageFileName_->lineEdit()->installEventFilter(this);
@@ -328,27 +285,48 @@ bool CreateNewForm::eventFilter(QObject* watched, QEvent* event) {
             case QEvent::FocusOut:  // mapImageFileName_Leave
                 if (watched == mapImageFileName_->lineEdit() && !mapImageFileName_->view()->isVisible()) loadImage();
                 break;
-            case QEvent::DragEnter:
-            case QEvent::DragMove: {
-                auto* e = static_cast<QDragMoveEvent*>(event);
-                e->setDropAction((e->possibleActions() & Qt::MoveAction) ? Qt::MoveAction : e->proposedAction());
-                e->accept();
-                return true;
-            }
-            case QEvent::Drop: {
-                auto* e = static_cast<QDropEvent*>(event);
-                const std::vector<QString> dropped = DragDropManager().getDroppedFileNames(e->mimeData());
-                if (!dropped.empty()) {
-                    mapImageFileName_->setEditText(dropped[0]);
-                    loadImage();
-                }
-                e->acceptProposedAction();
-                return true;
-            }
             default: break;
         }
     }
     return QDialog::eventFilter(watched, event);
+}
+
+void CreateNewForm::dragEnterEvent(QDragEnterEvent* e) {
+    if (DragDropManager().getDroppedFileNames(e->mimeData()).empty()) return;
+    e->setDropAction(Qt::CopyAction);  // the files are never moved
+    e->accept();
+}
+
+void CreateNewForm::dropEvent(QDropEvent* e) {
+    e->setDropAction(Qt::CopyAction);
+    e->accept();
+    const bool onRoute = routeFileName_->rect().adjusted(-width(), 0, width(), 0).contains(
+        routeFileName_->mapFrom(this, e->position().toPoint()));
+    // Deferred so that the drag source is not blocked while the map is read.
+    QTimer::singleShot(0, this, [this, onRoute, files = DragDropManager().getDroppedFileNames(e->mimeData())] { setFiles(files, onRoute); });
+}
+
+void CreateNewForm::setFiles(const std::vector<QString>& fileNames, bool onRoute) {
+    QString map, route;
+    std::vector<QString> undecided;  // can be both (QuickRoute and KMZ files), or an unknown type
+    for (const QString& f : fileNames) {
+        const bool asMap = FileLoader::isWellFormedAbsoluteUrl(f) ||  // only maps can be downloaded
+                           std::any_of(supportedMapImageFileFormats_.begin(), supportedMapImageFileFormats_.end(),
+                                       [&f](const FileFormatPtr& format) { return format->matches(f); });
+        const bool asRoute = SupportedImportFormatManager::findRouteFileFormat(f, supportedRouteFileFormats_) != nullptr;
+        if (asMap == asRoute) undecided.push_back(f);
+        else if (asMap && map.isEmpty()) map = f;
+        else if (asRoute && route.isEmpty()) route = f;
+    }
+    // The field they were dropped on or chosen for, unless another of the files belongs there.
+    for (const QString& f : undecided) {
+        QString& wanted = onRoute ? route : map;
+        QString& other = onRoute ? map : route;
+        if (wanted.isEmpty()) wanted = f;
+        else if (other.isEmpty()) other = f;
+    }
+    if (!route.isEmpty()) setRouteFileName(route);
+    if (!map.isEmpty()) setMapImageFileName(map);
 }
 
 // --- public properties ----------------------------------------------------------------------------------------
@@ -441,49 +419,40 @@ void CreateNewForm::okClick() {
     }
 }
 
-void CreateNewForm::mapImageFileNameBrowseClick() {
+void CreateNewForm::browseFiles(bool forRoute) {
+    // Both files can be selected at once, with either button.
     std::vector<QString> filters;
-    for (const auto& f : supportedMapImageFileFormats_) filters.push_back(f->fileFilter());
-    const QStringList qtFilters = winFormsFilterToQtFilters(fileFiltersJoined(filters));
-    QFileDialog dialog(this, Strings::SelectMapImageFile());
-    dialog.setFileMode(QFileDialog::ExistingFile);
-    dialog.setNameFilters(qtFilters);
-    const int index = mapImageFileFormatComboBox_->currentIndex();
-    if (index >= 0 && index < qtFilters.size()) dialog.selectNameFilter(qtFilters[index]);
-    const auto& folders = applicationSettings_->initialFolders();
-    const auto it = folders.find(ApplicationSettings::FileDialogType::ImportMapImage);
-    if (it != folders.end()) dialog.setDirectory(it->second);
-    if (dialog.exec() == QDialog::Accepted && !dialog.selectedFiles().isEmpty()) {
-        const QString fileName = QDir::toNativeSeparators(dialog.selectedFiles().first());
-        mapImageFileName_->setEditText(fileName);
-        const int filterIndex = static_cast<int>(qtFilters.indexOf(dialog.selectedNameFilter()));
-        if (filterIndex >= 0) mapImageFileFormatComboBox_->setCurrentIndex(filterIndex);
-        applicationSettings_->initialFolders()[ApplicationSettings::FileDialogType::ImportMapImage] =
-            QDir::toNativeSeparators(QFileInfo(fileName).absolutePath());
-        loadImage();
-    }
-}
+    QStringList patterns;
+    const auto addFilter = [&](const QString& filter) {
+        filters.push_back(filter);
+        for (const QString& p : filter.section('|', -1).split(';', Qt::SkipEmptyParts))
+            if (!patterns.contains(p.trimmed(), Qt::CaseInsensitive)) patterns << p.trimmed();
+    };
+    for (const auto& f : supportedMapImageFileFormats_) addFilter(f->fileFilter());
+    for (const auto& f : supportedRouteFileFormats_) addFilter(f->fileFilter());
+    filters.insert(filters.begin(), tr("Map images and route files") + '|' + patterns.join(';'));
 
-void CreateNewForm::routeFileNameBrowseClick() {
-    std::vector<QString> filters;
-    for (const auto& f : supportedRouteFileFormats_) filters.push_back(f->fileFilter());
-    const QStringList qtFilters = winFormsFilterToQtFilters(fileFiltersJoined(filters));
-    QFileDialog dialog(this, Strings::SelectRouteFile());
-    dialog.setFileMode(QFileDialog::ExistingFile);
-    dialog.setNameFilters(qtFilters);
-    const int index = routeFileFormatComboBox_->currentIndex();
-    if (index >= 0 && index < qtFilters.size()) dialog.selectNameFilter(qtFilters[index]);
-    const auto& folders = applicationSettings_->initialFolders();
-    const auto it = folders.find(ApplicationSettings::FileDialogType::ImportRoute);
-    if (it != folders.end()) dialog.setDirectory(it->second);
-    if (dialog.exec() == QDialog::Accepted && !dialog.selectedFiles().isEmpty()) {
-        const QString fileName = QDir::toNativeSeparators(dialog.selectedFiles().first());
-        routeFileName_->setEditText(fileName);
-        const int filterIndex = static_cast<int>(qtFilters.indexOf(dialog.selectedNameFilter()));
-        if (filterIndex >= 0) routeFileFormatComboBox_->setCurrentIndex(filterIndex);
-        applicationSettings_->initialFolders()[ApplicationSettings::FileDialogType::ImportRoute] =
-            QDir::toNativeSeparators(QFileInfo(fileName).absolutePath());
-    }
+    QFileDialog dialog(this, tr("Select the map image and the route file"));
+    dialog.setFileMode(QFileDialog::ExistingFiles);
+    dialog.setOption(QFileDialog::HideNameFilterDetails);  // the list of all the types is long
+    dialog.setNameFilters(winFormsFilterToQtFilters(fileFiltersJoined(filters)));
+
+    using Type = ApplicationSettings::FileDialogType;
+    auto& folders = applicationSettings_->initialFolders();
+    const Type type = forRoute ? Type::ImportRoute : Type::ImportMapImage;
+    const QString map = mapImageFileName_->currentText(), route = routeFileName_->currentText();
+    if (const auto it = folders.find(type); it != folders.end()) dialog.setDirectory(it->second);
+    // The other file is usually next to the one already chosen.
+    for (const QString& f : forRoute ? QStringList{map, route} : QStringList{route, map})
+        if (QFileInfo(f).isFile()) dialog.setDirectory(QFileInfo(f).absolutePath());
+    if (dialog.exec() != QDialog::Accepted || dialog.selectedFiles().isEmpty()) return;
+
+    std::vector<QString> files;
+    for (const QString& f : dialog.selectedFiles()) files.push_back(QDir::toNativeSeparators(f));
+    setFiles(files, forRoute);
+    const QString folder = QDir::toNativeSeparators(QFileInfo(files.front()).absolutePath());
+    if (std::find(files.begin(), files.end(), mapImageFileName_->currentText()) != files.end()) folders[Type::ImportMapImage] = folder;
+    if (std::find(files.begin(), files.end(), routeFileName_->currentText()) != files.end()) folders[Type::ImportRoute] = folder;
 }
 
 void CreateNewForm::routeFromGpsDeviceCheckedChanged() {
@@ -625,9 +594,24 @@ QDialog::DialogCode CreateNewForm::import() {
     if (!result) dialogResult = importRoute(result);
     if (dialogResult != QDialog::Accepted) return dialogResult;
 
+    if (!readMap()) return QDialog::Rejected;
+    importResult_ = result;
+    if (!mapText.isEmpty()) applicationSettings_->addRecentMapImageFileName(mapText);
+    if (routeFromFile_->isChecked()) applicationSettings_->addRecentRouteFileName(routeFileName_->currentText());
+    return dialogResult;
+}
+
+bool CreateNewForm::readRoute() {
+    ImportResultPtr result;
+    if (importRoute(result) != QDialog::Accepted) return false;
+    importResult_ = result;
+    return true;
+}
+
+bool CreateNewForm::readMap() {
     try {
         map_.reset();
-        if (mapText.isEmpty()) {
+        if (mapImageFileName_->currentText().isEmpty()) {
             QImage image(1500, 1500, QImage::Format_ARGB32_Premultiplied);
             image.fill(Qt::white);
             map_ = std::make_shared<Map>(image);
@@ -641,24 +625,22 @@ QDialog::DialogCode CreateNewForm::import() {
     } catch (const fr::Exception& e) {
         unsetCursor();
         showExceptionMessage(this, e.message(), Strings::InvalidMapImage());
-        return QDialog::Rejected;
+        return false;
     } catch (const std::exception& e) {
         unsetCursor();
         showExceptionMessage(this, QString::fromLocal8Bit(e.what()), Strings::InvalidMapImage());
-        return QDialog::Rejected;
+        return false;
     }
-    importResult_ = result;
-    if (!mapText.isEmpty()) applicationSettings_->addRecentMapImageFileName(mapText);
-    if (routeFromFile_->isChecked()) applicationSettings_->addRecentRouteFileName(routeFileName_->currentText());
-    return dialogResult;
+    return true;
 }
 
 QDialog::DialogCode CreateNewForm::importRoute(ImportResultPtr& result) {
     IRouteImporterPtr routeImporter;
     if (routeFromFile_->isChecked()) {
-        const int index = routeFileFormatComboBox_->currentIndex();
-        if (index < 0 || index >= static_cast<int>(supportedRouteFileFormats_.size())) return QDialog::Rejected;
-        IRouteFileImporterPtr importer = supportedRouteFileFormats_[static_cast<size_t>(index)]->importer();
+        // The first format, "All supported route files", reports a file of an unknown type.
+        RouteFileFormatPtr format = SupportedImportFormatManager::findRouteFileFormat(routeFileName_->currentText(), supportedRouteFileFormats_);
+        if (!format) format = supportedRouteFileFormats_.front();
+        IRouteFileImporterPtr importer = format->importer();
         importer->setFileName(routeFileName_->currentText());
         routeImporter = importer;
     } else {
@@ -786,7 +768,6 @@ void CreateNewForm::createMapAndSetInitialTransformations() {
 void CreateNewForm::updateUI() {
     routeFileName_->setEnabled(routeFromFile_->isChecked());
     routeFileNameBrowse_->setEnabled(routeFromFile_->isChecked());
-    routeFileFormatComboBox_->setEnabled(routeFromFile_->isChecked());
     routeGpsDevice_->setEnabled(routeFromGpsDevice_->isChecked());
     refreshButton_->setEnabled(routeFromGpsDevice_->isChecked());
 }
@@ -802,25 +783,6 @@ bool CreateNewForm::searchForGPSDevices() {
     }
     routeGpsDevice_->setCurrentIndex(0);
     return found;
-}
-
-void CreateNewForm::updateRouteFileFormat() {
-    // FastRoute: picks the specific format (the list starts with "All supported route files", which would match
-    // every extension); matching is case-insensitive.
-    const RouteFileFormatPtr format = SupportedImportFormatManager::findRouteFileFormat(routeFileName_->currentText(), supportedRouteFileFormats_);
-    if (!format) return;
-    const auto it = std::find(supportedRouteFileFormats_.begin(), supportedRouteFileFormats_.end(), format);
-    if (it != supportedRouteFileFormats_.end()) routeFileFormatComboBox_->setCurrentIndex(static_cast<int>(it - supportedRouteFileFormats_.begin()));
-}
-
-void CreateNewForm::updateMapImageFileFormat() {
-    const QString text = mapImageFileName_->currentText();
-    for (size_t i = 0; i < supportedMapImageFileFormats_.size(); i++) {
-        if (supportedMapImageFileFormats_[i]->matches(text)) {
-            mapImageFileFormatComboBox_->setCurrentIndex(static_cast<int>(i));
-            return;
-        }
-    }
 }
 
 void CreateNewForm::updateImageSizeLabel() {
@@ -846,11 +808,14 @@ void CreateNewForm::updateImageSizeLabel() {
 }
 
 ImageFileFormat CreateNewForm::selectedImageFileFormat() const {
-    switch (mapImageFileFormatComboBox_->currentIndex()) {
-        case 1: return ImageFileFormat::QuickRouteFile;
-        case 2: return ImageFileFormat::KmzFile;
-        default: return ImageFileFormat::ImageFile;
+    const QString text = mapImageFileName_->currentText();
+    for (size_t i = 0; i < supportedMapImageFileFormats_.size(); i++) {
+        if (!supportedMapImageFileFormats_[i]->matches(text)) continue;
+        if (i == 1) return ImageFileFormat::QuickRouteFile;
+        if (i == 2) return ImageFileFormat::KmzFile;
+        break;
     }
+    return ImageFileFormat::ImageFile;
 }
 
 bool CreateNewForm::imageHasBeenTransformed() const {

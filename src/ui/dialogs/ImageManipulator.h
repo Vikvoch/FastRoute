@@ -1,6 +1,8 @@
 // Port of QuickRoute.UI.Forms.ImageManipulator ("Preprocess map image"): scale, rotate in 90 degree steps and
-// crop a map image before creating a document.
+// crop a map image before creating a document. FastRoute also opens it for the map of the open document.
 #pragma once
+
+#include "core/GeneralMatrix.h"
 
 #include <QDialog>
 #include <QImage>
@@ -38,11 +40,19 @@ public:
     double imageRotationInDegrees() const { return 90.0 * rotation_; }
     double imageScale() const { return scale_; }
     std::optional<QRect> imageCropRectangle() const;
+    // FastRoute: takes locations in originalImage() to manipulatedImage() (3 x 3).
+    GeneralMatrix transformation() const;
+    bool isManipulated() const { return scale_ != 1.0 || rotation_ != 0 || imageCropRectangle().has_value(); }
 
     // FastRoute: programmatic equivalents of the toolbar actions (used by tests).
     void rotateClockwise();
     void rotateCounterclockwise();
     void changeScale(double newScale);
+    // FastRoute: screen pixels per map pixel. The whole map is shown until the user zooms in with the wheel.
+    double viewZoom() const { return zoom_; }
+
+protected:
+    void showEvent(QShowEvent* e) override;
 
 private:
     friend class ImageManipulatorCanvas;
@@ -64,6 +74,11 @@ private:
 
     void transformImage();
     void createCanvas();
+    // The size of the map area when the window opens: the shape of the map, as large as the screen allows.
+    QSize openingCanvasSize() const;
+    void zoomAt(const QPoint& location, double factor);
+    QSize viewSize() const;
+    int closeDistance() const;
     void draw();
     void changeRotation(int newRotation);
     void updateCornerLocation(const QPoint& location);
@@ -73,14 +88,13 @@ private:
     std::vector<CroppingBorder> getCloseCroppingBorders(const QPoint& imageLocation) const;
     static QRect getRectangleFromCorners(const QPoint& c1, const QPoint& c2);
     QPoint toImageLocation(const QPoint& formLocation) const;
-    QPoint toCanvasLocation(const QPoint& imageLocation) const;
     void normalizeCropRectangle();
     void formatScaleTextboxValue();
     void updateSizeInPixelsLabel();
 
     // WinForms scroll bar semantics on top of QScrollBar.
-    int scrollXMaximum() const { return transformedImage_.width(); }
-    int scrollYMaximum() const { return transformedImage_.height(); }
+    int scrollXMaximum() const { return viewSize().width(); }
+    int scrollYMaximum() const { return viewSize().height(); }
     void setScrollValue(QScrollBar* bar, int value);
 
     static constexpr int closeThreshold = 12;
@@ -97,6 +111,10 @@ private:
     QImage originalImage_;
     QImage transformedImage_;
     double scale_ = 1.0;
+    double zoom_ = 1.0;
+    bool showingAll_ = true;
+    bool opened_ = false;
+    QImage viewImage_;  // transformedImage_ reduced to the zoom, made when painting
     int rotation_ = 0;
     QPoint cropRectangleCorner1_;
     QPoint cropRectangleCorner2_;

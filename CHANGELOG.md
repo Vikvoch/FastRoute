@@ -6,6 +6,22 @@ Maintained by the coding agents (see AGENTS.md); `tools\release.cmd` turns [Unre
 
 ## [Unreleased]
 
+- New: Czech translation.
+- New: help button with the user guide (F1), what's new, reporting a problem, updates and About, which tells more about FastRoute.
+- New: change the map image or the route file of the open document in Edit event. The Event information window is gone; Edit event shows the same.
+- Edit event creates the event's details only if you fill in any, not when you just change the map or the route.
+- FastRoute looks for a new version every time it starts and shows a window when there is one.
+- Fixed: moving the map with the right mouse button no longer lags, jumps or lets go of the map.
+- Pressing the mouse wheel no longer moves the route. Only the left button does.
+- New icons for the settings and the Adjust route tool.
+- Full screen is removed.
+- New: the New document window looks like Add event. Drop the map and the route on it, or select both at once with either Browse button.
+- New: rotate, crop or resize the map of the open document from the toolbar. The adjusted route moves along, and it can be undone.
+- The window for turning and cropping a map opens in the shape of the map and shows all of it. Zoom in with the mouse wheel.
+- Fixed: resizing a map after turning it no longer cuts off a part of it.
+- A new document without an event is first saved in the folder of its map image.
+- Fixed: a route file can be dropped on the New document window.
+
 ## [0.2.0] - 2026-12-25
 
 - New: upload the open event with its map and route to your event database website from the toolbar.

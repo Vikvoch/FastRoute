@@ -1,5 +1,7 @@
 // Tests for fr::ui::Canvas (map + route view, mouse tools) and fr::ui::MainWindow (layout smoke test).
 #include <QDir>
+#include <QTemporaryDir>
+#include <QTimeZone>
 #include <QMouseEvent>
 #include <QPainter>
 #include <QTableView>
@@ -7,6 +9,8 @@
 #include <QtTest>
 
 #include "core/AdjustedRoute.h"
+#include "core/AdjustedRouteSegment.h"
+#include "core/AdjustedWaypoint.h"
 #include "core/ApplicationSettings.h"
 #include "core/Document.h"
 #include "core/DocumentSettings.h"
@@ -49,11 +53,14 @@ class UiCanvasTests : public QObject {
 private slots:
     void initTestCase();
     void canvasRenderingAndTools();
+    void movesTheMap();
     void translator();
     void mainWindowScreenshot();
 
 private:
     DocumentPtr createDocument();
+    // `size` in pixels; the route needs no test data.
+    DocumentPtr createLargeDocument(const QSize& size);
 };
 
 void UiCanvasTests::initTestCase() {
@@ -206,11 +213,113 @@ void UiCanvasTests::canvasRenderingAndTools() {
     qInfo() << "Canvas screenshots in" << outDir();
 }
 
+DocumentPtr UiCanvasTests::createLargeDocument(const QSize& size) {
+    QTemporaryDir dir;
+    const QString path = dir.filePath("route.gpx");
+    QFile f(path);
+    if (!f.open(QIODevice::WriteOnly)) return nullptr;
+    f.write("<?xml version=\"1.0\"?><gpx version=\"1.1\" creator=\"t\" xmlns=\"http://www.topografix.com/GPX/1/1\"><trk><trkseg>");
+    const QDateTime start(QDate(2026, 5, 2), QTime(8, 30), QTimeZone::UTC);
+    for (int i = 0; i < 4000; i++)
+        f.write(QStringLiteral("<trkpt lat=\"%1\" lon=\"%2\"><time>%3</time></trkpt>")
+                    .arg(50.0 + 0.01 * std::sin(i * 0.004), 0, 'f', 6).arg(16.0 + 0.015 * std::cos(i * 0.0061), 0, 'f', 6)
+                    .arg(start.addSecs(i).toString(Qt::ISODate)).toUtf8());
+    f.write("</trkseg></trk></gpx>");
+    f.close();
+    importers::GPXImporter importer;
+    importer.setFileName(path);
+    importer.import();
+    if (!importer.importResult()->succeeded()) return nullptr;
+    const RoutePtr route = importer.importResult()->route();
+    auto laps = std::make_shared<LapCollection>();
+    const DateTime t0 = route->firstWaypoint()->time();
+    laps->add(std::make_shared<Lap>(t0, LapType::Start));
+    for (int i = 1; i < 25; i++) laps->add(std::make_shared<Lap>(t0 + TimeSpan(i * 150LL * 10000000LL), LapType::Lap));
+    laps->add(std::make_shared<Lap>(route->lastWaypoint()->time(), LapType::Stop));
+    QImage image(size, QImage::Format_RGB32);
+    image.fill(Qt::white);
+    auto doc = std::make_shared<Document>(std::make_shared<Map>(image), route, laps, std::make_shared<DocumentSettings>());
+    doc->initialize();
+    return doc;
+}
+
+void UiCanvasTests::movesTheMap() {
+    const DocumentPtr doc = createLargeDocument(QSize(4000, 3000));
+    QVERIFY(doc);
+    Canvas canvas;
+    canvas.resize(900, 700);
+    canvas.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&canvas));
+    canvas.setDocument(doc);
+    canvas.setCurrentSession((*doc->sessions())[0]);
+    SessionCollection selected;
+    selected.add(canvas.currentSession());
+    canvas.setSelectedSessions(selected);
+    canvas.init();
+    canvas.setZoom(1.0);
+    canvas.setCurrentMouseTool(Canvas::MouseTool::AdjustRoute);
+    QWidget* panel = canvas.canvasPanel();
+    const PointD center(2000, 1500);
+    const auto place = [&] { return canvas.mapToPanel(center); };
+    int actions = 0;
+    connect(&canvas, &Canvas::actionPerformed, this, [&] { actions++; });
+
+    // Another button pressed and released during the drag does not end it, and the tool stays.
+    canvas.centerMap(center);
+    QPoint before = place();
+    const auto right = Qt::RightButton;
+    sendMouse(panel, QEvent::MouseButtonPress, {400, 300}, right, right);
+    sendMouse(panel, QEvent::MouseMove, {420, 310}, Qt::NoButton, right);
+    for (const Qt::MouseButton other : {Qt::MiddleButton, Qt::LeftButton}) {
+        sendMouse(panel, QEvent::MouseButtonPress, {420, 310}, other, right | other);
+        sendMouse(panel, QEvent::MouseMove, {430, 320}, Qt::NoButton, right | other);
+        sendMouse(panel, QEvent::MouseButtonRelease, {430, 320}, other, right);
+    }
+    sendMouse(panel, QEvent::MouseMove, {500, 350}, Qt::NoButton, right);
+    QCOMPARE(place(), before + QPoint(100, 50));
+    // The wheel scrolls from where the map is; the drag goes on from there.
+    before = place();
+    QWheelEvent wheel(QPointF(500, 350), panel->mapToGlobal(QPointF(500, 350)), QPoint(), QPoint(0, -120), right, Qt::NoModifier, Qt::NoScrollPhase, false);
+    QApplication::sendEvent(panel, &wheel);
+    QCOMPARE(place(), before + QPoint(0, -10));
+    sendMouse(panel, QEvent::MouseMove, {510, 350}, Qt::NoButton, right);
+    QCOMPARE(place(), before + QPoint(10, -10));
+    sendMouse(panel, QEvent::MouseButtonRelease, {510, 350}, right, Qt::NoButton);
+    QCOMPARE(canvas.currentMouseTool(), Canvas::MouseTool::AdjustRoute);
+
+    // A release that was not seen ends the drag at the next movement.
+    before = place();
+    sendMouse(panel, QEvent::MouseButtonPress, {400, 300}, right, right);
+    sendMouse(panel, QEvent::MouseMove, {450, 300}, Qt::NoButton, Qt::NoButton);
+    QCOMPARE(place(), before);
+    QCOMPARE(canvas.currentMouseTool(), Canvas::MouseTool::AdjustRoute);
+
+    // Only the left button moves the route, also when the whole map is visible.
+    const PointD onRoute = canvas.currentSession()->adjustedRoute()->segments().front()->waypoints()[900]->location();
+    for (const double zoom : {1.0, 0.25}) {
+        canvas.setMinZoom(0.2);
+        if (zoom < 1.0) canvas.zoomToFit();
+        canvas.centerMap(onRoute);
+        const QPoint p = canvas.mapToPanel(onRoute);
+        for (const Qt::MouseButton button : {Qt::MiddleButton, Qt::RightButton}) {
+            sendMouse(panel, QEvent::MouseMove, p, Qt::NoButton, Qt::NoButton);
+            sendMouse(panel, QEvent::MouseButtonPress, p, button, button);
+            sendMouse(panel, QEvent::MouseMove, p + QPoint(30, 30), Qt::NoButton, button);
+            sendMouse(panel, QEvent::MouseButtonRelease, p + QPoint(30, 30), button, Qt::NoButton);
+        }
+        QCOMPARE(actions, 0);
+        QVERIFY(canvas.currentSession()->handles().empty());
+    }
+}
+
 void UiCanvasTests::translator() {
     ResxTranslator t;
     QVERIFY(t.loadLanguage("sv-SE"));
     QVERIFY(!t.translate("Whatever", "&File").isEmpty());
     QVERIFY(t.translate("Other", "&File") == t.translate("Main", "&File"));
+    QVERIFY(t.loadLanguage("cs-CZ"));
+    QCOMPARE(t.translate("Main", "Adjust route"), QStringLiteral("Přizpůsobit trasu"));
+    QCOMPARE(t.translate("Main", "Edit event"), QStringLiteral("Upravit závod"));
     QVERIFY(!t.loadLanguage("en"));
     QCOMPARE(ResxTranslator::languageForCulture("nb-NO"), QString("no"));
 }

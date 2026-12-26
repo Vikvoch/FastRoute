@@ -26,7 +26,7 @@ public:
     bool isEmpty() const override { return table_.isEmpty(); }
     const QString& language() const { return language_; }
 
-    // The original translations: de, fi, fr, it, lt, no, ru, sv.
+    // The original translations (de, fi, fr, it, lt, no, ru, sv) and Czech.
     static QStringList availableLanguages();
     // Two-letter language of a culture name ("sv-SE" -> "sv", "nb" -> "no"); empty if not available (English).
     static QString languageForCulture(const QString& cultureName);

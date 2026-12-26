@@ -279,6 +279,13 @@ void Canvas::moveMapWithMouse() {
         setScrX(std::max(0, std::min(std::max(vx, 0), scrXMax())));
         setScrY(std::max(0, std::min(std::max(vy, 0), scrYMax())));
         updateBackBuffer();
+        // A mouse that reports often keeps the event queue busy and delays update(): paint at once, but leave time for
+        // the movements in between.
+        constexpr qint64 kPaintIntervalMs = 7;
+        if (!lastMovePaint_.isValid() || lastMovePaint_.elapsed() >= kPaintIntervalMs) {
+            canvasPanel_->repaint();
+            lastMovePaint_.start();
+        }
     }
 }
 
@@ -288,6 +295,11 @@ void Canvas::beginMoveMapWithMouse() {
     currentMouseTool_ = MouseTool::MoveMap;
     canvasPanel_->setCursor(getCursor(currentMouseTool_));
     preventScrollEvents_ = true;
+    rememberScrollPosition();
+}
+
+void Canvas::rememberScrollPosition() {
+    computeOrigo();
     // The original subtracts origo when moving; compensate so that the map does not jump when origo != 0.
     mouseDownScrollbarValues_ = QPoint(scrX_->value() + origo_.x(), scrY_->value() + origo_.y());
 }
@@ -609,7 +621,9 @@ void Canvas::ensureLegIsVisible(const PointD& p0, const PointD& p1) {
 void Canvas::createBackBuffer() {
     if (document_ && document_->map()) {
         zoomedMapImage_ = document_->createMapImage(zoom_);
-        routeImage_ = QImage(zoomedMapImage_.size(), QImage::Format_ARGB32_Premultiplied);
+        // An opaque map is painted without blending.
+        const bool opaque = !document_->map()->image().hasAlphaChannel();
+        routeImage_ = QImage(zoomedMapImage_.size(), opaque ? QImage::Format_RGB32 : QImage::Format_ARGB32_Premultiplied);
         routeImage_.fill(Qt::transparent);
     }
 }
@@ -796,14 +810,18 @@ bool Canvas::eventFilter(QObject* watched, QEvent* event) {
 }
 
 void Canvas::panelMouseDown(QMouseEvent* e) {
+    // FastRoute: the left button uses the tool and the right one moves the map. Other buttons do nothing (pressing the
+    // wheel used to work like the left button), nor does a second button during a drag.
+    if (e->button() != Qt::LeftButton && e->button() != Qt::RightButton) return;
+    if (movingMapWithMouseNow_ || movingActiveHandleNow_ || movingActiveLapNow_) return;
     canvasPanel_->setFocus();
     modifiers_ = e->modifiers();
     mouseInfo_.mouseDownArgs = MouseArgs{e->position().toPoint(), e->button()};
     if (!document_ || !currentSession_) {
         return;
     }
-    if (e->button() == Qt::RightButton && (scrXVisible_ || scrYVisible_)) {
-        beginMoveMapWithMouse();
+    if (e->button() == Qt::RightButton) {
+        if (scrXVisible_ || scrYVisible_) beginMoveMapWithMouse();
         return;
     }
     const bool ctrl = (modifiers_ & Qt::ControlModifier) != 0;
@@ -892,8 +910,13 @@ void Canvas::panelMouseMove(QMouseEvent* e) {
     mouseInfo_.mouseMoveArgs = MouseArgs{e->position().toPoint(), Qt::NoButton};
     if (!document_) return;
     if (movingMapWithMouseNow_) {
-        moveMapWithMouse();
-        return;
+        if (mouseInfo_.mouseDownArgs && (e->buttons() & mouseInfo_.mouseDownArgs->button)) {
+            moveMapWithMouse();
+            return;
+        }
+        // The button was released where the panel could not see it.
+        endMoveMapWithMouse();
+        mouseInfo_.mouseDownArgs.reset();
     }
     switch (currentMouseTool_) {
         case MouseTool::Pointer:
@@ -903,7 +926,7 @@ void Canvas::panelMouseMove(QMouseEvent* e) {
             checkMouseHovering();
             break;
         case MouseTool::ZoomIn:
-            if (mouseInfo_.mouseDownArgs) {
+            if (mouseInfo_.mouseDownArgs && (e->buttons() & Qt::LeftButton)) {
                 rubberBand_ = QRect(mouseInfo_.mouseDownArgs->location, mouseInfo_.mouseMoveArgs->location).normalized();
                 canvasPanel_->update();
             }
@@ -916,11 +939,13 @@ void Canvas::panelMouseMove(QMouseEvent* e) {
 
 void Canvas::panelMouseUp(QMouseEvent* e) {
     modifiers_ = e->modifiers();
+    // Only the button that started the drag ends it.
+    if (!mouseInfo_.mouseDownArgs || e->button() != mouseInfo_.mouseDownArgs->button) return;
     mouseInfo_.mouseUpArgs = MouseArgs{e->position().toPoint(), e->button()};
     preventScrollEvents_ = false;
     if (movingMapWithMouseNow_) {
         endMoveMapWithMouse();
-    } else if (document_ && currentSession_) {
+    } else if (document_ && currentSession_ && e->button() == Qt::LeftButton) {
         switch (currentMouseTool_) {
             case MouseTool::AdjustRoute:
                 if (movingActiveHandleNow_) endActiveHandleMoving();
@@ -955,6 +980,11 @@ void Canvas::panelMouseWheel(QWheelEvent* e) {
         setScrX(std::max(0, std::min(scrXMax(), scrX_->value() - sign * 10)));
     else
         setScrY(std::max(0, std::min(scrYMax(), scrY_->value() - sign * 10)));
+    if (movingMapWithMouseNow_ && mouseInfo_.mouseDownArgs) {
+        // The drag goes on from the new place instead of jumping back.
+        mouseInfo_.mouseDownArgs->location = e->position().toPoint();
+        rememberScrollPosition();
+    }
     e->accept();
 }
 

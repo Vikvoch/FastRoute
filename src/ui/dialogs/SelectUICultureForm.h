@@ -1,7 +1,7 @@
 // Port of QuickRoute.UI.Forms.SelectUICultureForm ("Select language").
 //
 // Cultures are identified by name. FastRoute ships English plus the 8 original translations
-// (resources/translations/<name>.json), so the available names are: en, de, fi, fr, it, lt, no, ru, sv.
+// (resources/translations/<name>.json), so the available names are: en, cs, de, fi, fr, it, lt, no, ru, sv.
 #pragma once
 
 #include <QDialog>

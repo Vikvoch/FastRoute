@@ -20,7 +20,6 @@
 #include <vector>
 
 class QComboBox;
-class QGroupBox;
 class QLabel;
 class QPushButton;
 class QRadioButton;
@@ -57,6 +56,10 @@ public:
     // FastRoute: OK without showing the dialog, for files chosen elsewhere (setMapImageFileName, setRouteFileName).
     // False if the import failed (the error has been shown).
     bool importFiles();
+    // FastRoute: reads only the map image (map(), initialTransformation()) or only the route (importResult()), to replace
+    // the one of an open document. False if that failed or was cancelled (an error has been shown).
+    bool readMap();
+    bool readRoute();
     // FastRoute: uses this result instead of reading the route file (again), so that an activity is chosen only once.
     void setImportedRoute(const importers::ImportResultPtr& result) { importedRoute_ = result; }
 
@@ -80,12 +83,16 @@ public:
 
 protected:
     bool eventFilter(QObject* watched, QEvent* event) override;
+    // FastRoute: map and route files can be dropped anywhere on the window.
+    void dragEnterEvent(QDragEnterEvent* e) override;
+    void dropEvent(QDropEvent* e) override;
 
 private:
     void initializeComponent();
+    // Sorts files into the map and the route; `onRoute` decides about files that can be both.
+    void setFiles(const std::vector<QString>& fileNames, bool onRoute);
     void okClick();
-    void mapImageFileNameBrowseClick();
-    void routeFileNameBrowseClick();
+    void browseFiles(bool forRoute);
     void routeFromGpsDeviceCheckedChanged();
     void refreshButtonClick();
     void imageSizeLabelLinkClicked();
@@ -101,8 +108,6 @@ private:
     void createMapAndSetInitialTransformations();
     void updateUI();
     bool searchForGPSDevices();
-    void updateRouteFileFormat();
-    void updateMapImageFileFormat();
     void updateImageSizeLabel();
     void updatePdfOptions();
     ImageFileFormat selectedImageFileFormat() const;
@@ -113,30 +118,21 @@ private:
 
     ApplicationSettingsPtr applicationSettings_;
 
-    QGroupBox* mapImageGroup_ = nullptr;
-    QLabel* mapImageFromFile_ = nullptr;
     QComboBox* mapImageFileName_ = nullptr;
     QPushButton* mapImageFileNameBrowse_ = nullptr;
-    QLabel* mapImageFileFormatLabel_ = nullptr;
-    QComboBox* mapImageFileFormatComboBox_ = nullptr;
     QLabel* imageSizeLabel_ = nullptr;
     QWidget* pdfOptions_ = nullptr;
     QSpinBox* pdfPage_ = nullptr;
     QSpinBox* pdfDpi_ = nullptr;
     QLabel* pdfPageCountLabel_ = nullptr;
 
-    QGroupBox* routeGroup_ = nullptr;
     QRadioButton* routeFromGpsDevice_ = nullptr;
     QRadioButton* routeFromFile_ = nullptr;
     QComboBox* routeGpsDevice_ = nullptr;
     QPushButton* refreshButton_ = nullptr;
     QComboBox* routeFileName_ = nullptr;
     QPushButton* routeFileNameBrowse_ = nullptr;
-    QLabel* routeFileFormatLabel_ = nullptr;
-    QComboBox* routeFileFormatComboBox_ = nullptr;
 
-    QGroupBox* personGroup_ = nullptr;
-    QLabel* personNameLabel_ = nullptr;
     QComboBox* persons_ = nullptr;
     std::vector<SessionPersonPtr> personList_;
 

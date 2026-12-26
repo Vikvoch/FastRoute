@@ -108,13 +108,9 @@ public:
     const std::vector<QString>& dontRemindAboutVersions() const { return dontRemindAboutVersions_; }
     void setDontRemindAboutVersions(const std::vector<QString>& v) { dontRemindAboutVersions_ = v; }
 
-    // FastRoute: check GitHub Releases for a newer version at startup (at most once a day).
+    // FastRoute: check GitHub Releases for a newer version at every start.
     bool checkForUpdates() const { return checkForUpdates_; }
     void setCheckForUpdates(bool v) { checkForUpdates_ = v; }
-    // FastRoute: time of the last automatic update check (ISO 8601 UTC), empty if never.
-    const QString& lastUpdateCheck() const { return lastUpdateCheck_; }
-    void setLastUpdateCheck(const QString& v) { lastUpdateCheck_ = v; }
-
     // FastRoute: the event database (core/EventDatabase.h), empty until chosen.
     const QString& databaseFolder() const { return databaseFolder_; }
     void setDatabaseFolder(const QString& v) { databaseFolder_ = v; }
@@ -188,7 +184,6 @@ private:
     std::vector<SessionPersonPtr> recentPersons_;
     std::vector<QString> dontRemindAboutVersions_;
     bool checkForUpdates_ = true;
-    QString lastUpdateCheck_;
     QString databaseFolder_;
     QString orisRegistration_;
     QString databaseUrl_;

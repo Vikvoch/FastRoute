@@ -14,11 +14,13 @@
 #include "core/Map.h"
 #include "core/MarkerType.h"
 #include "core/Route.h"
+#include "core/RouteAdjustmentManager.h"
 #include "core/RouteLineSettings.h"
 #include "core/Session.h"
 #include "core/SessionCollection.h"
 #include "core/SessionSettings.h"
 #include "core/Transformation.h"
+#include "core/Waypoint.h"
 #include "io/DocumentIO.h"
 #include "io/ImageLoader.h"
 
@@ -110,6 +112,55 @@ Document::Document(const MapPtr& map, const RoutePtr& route, const LapCollection
 void Document::setMap(const MapPtr& v) {
     map_ = v;
     mapChanged();
+}
+
+bool Document::fitsAdjustment(const Map& map) const {
+    const QSize before = map_->image().size(), after = map.image().size();
+    const double ratio = static_cast<double>(after.width()) * before.height() / (static_cast<double>(after.height()) * before.width());
+    return std::abs(ratio - 1.0) < 0.01;
+}
+
+void Document::replaceMap(const MapPtr& map, const TransformationPtr& transformation) {
+    const bool fits = fitsAdjustment(*map);
+    const double scale = static_cast<double>(map->image().width()) / map_->image().width();
+    const bool georeferenced = transformation && !transformation->transformationMatrix().isNull();
+    const auto scaled = [scale](GeneralMatrix m) {
+        for (int row = 0; row < 2; row++)
+            for (int column = 0; column < 3; column++) m(row, column) *= scale;
+        return m;
+    };
+    for (const auto& session : *sessions_) {
+        HandleCollection& handles = session->handleCollection();
+        if (fits && (!handles.empty() || !georeferenced)) {
+            session->setInitialTransformationMatrix(scaled(session->initialTransformationMatrix()));
+            for (const auto& handle : handles) {
+                handle->setLocation(handle->location() * scale);
+                handle->setTransformationMatrix(scaled(handle->transformationMatrix()));
+            }
+        } else {
+            handles.clear();
+            if (georeferenced) session->setProjectionOrigin(transformation->projectionOrigin());
+            session->setInitialTransformationMatrix(
+                georeferenced ? transformation->transformationMatrix()
+                              : RouteAdjustmentManager::createInitialTransformationMatrix(*session->route(), map->image().size(), session->projectionOrigin()));
+        }
+        session->createAdjustedRoute();
+    }
+    setMap(map);
+}
+
+SessionPtr Document::replaceRoute(const SessionPtr& session, const RoutePtr& route, const LapCollectionPtr& laps) {
+    const TransformationPtr current = session->calculateAverageTransformation();
+    // The average needs two handles.
+    if (session->handles().size() == 1) current->setTransformationMatrix(session->handles()[0]->transformationMatrix());
+    const PointD start = LinearAlgebraUtil::transform(route->firstWaypoint()->longLat().project(current->projectionOrigin()), current->transformationMatrix());
+    const QSize size = map_->image().size();
+    const bool onMap = start.x >= 0.0 && start.y >= 0.0 && start.x < size.width() && start.y < size.height();
+    const auto result = std::make_shared<Session>(route, laps, size, onMap ? current->transformationMatrix() : GeneralMatrix(),
+                                                  onMap ? std::optional<LongLat>(current->projectionOrigin()) : std::nullopt, session->settings());
+    result->setSessionInfo(session->sessionInfo());
+    std::replace(sessions_->begin(), sessions_->end(), session, result);
+    return result;
 }
 
 void Document::setSettings(const DocumentSettingsPtr& v) {

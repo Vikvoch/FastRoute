@@ -9,7 +9,7 @@ namespace fr::ui {
 
 QStringList SelectUICultureForm::availableCultures() {
     // FastRoute: the original read the list from app.config ("cultures").
-    return {QStringLiteral("en"), QStringLiteral("de"), QStringLiteral("fi"), QStringLiteral("fr"), QStringLiteral("it"),
+    return {QStringLiteral("en"), QStringLiteral("cs"), QStringLiteral("de"), QStringLiteral("fi"), QStringLiteral("fr"), QStringLiteral("it"),
             QStringLiteral("lt"), QStringLiteral("no"), QStringLiteral("ru"), QStringLiteral("sv")};
 }
 

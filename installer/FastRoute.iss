@@ -52,6 +52,7 @@ ShowLanguageDialog=auto
 ; Language names are FastRoute's UI culture codes: the chosen one is stored for the application's first run.
 [Languages]
 Name: "en"; MessagesFile: "compiler:Default.isl"
+Name: "cs"; MessagesFile: "compiler:Languages\Czech.isl"
 Name: "de"; MessagesFile: "compiler:Languages\German.isl"
 Name: "fi"; MessagesFile: "compiler:Languages\Finnish.isl"
 Name: "fr"; MessagesFile: "compiler:Languages\French.isl"

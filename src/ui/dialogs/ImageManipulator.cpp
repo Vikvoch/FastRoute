@@ -12,6 +12,7 @@
 #include <QPainter>
 #include <QPainterPath>
 #include <QPushButton>
+#include <QScreen>
 #include <QScrollBar>
 #include <QToolBar>
 #include <QVBoxLayout>
@@ -31,7 +32,9 @@ public:
         setCursor(Qt::CrossCursor);
         setAttribute(Qt::WA_OpaquePaintEvent, false);
         setMinimumSize(50, 50);
+        setObjectName("canvas");
     }
+    QSize sizeHint() const override { return owner_->openingCanvasSize(); }
 
 protected:
     void paintEvent(QPaintEvent*) override {
@@ -117,7 +120,7 @@ void ImageManipulator::initializeComponent() {
     sizeLabel->setContentsMargins(4, 0, 4, 0);
     toolStrip_->addWidget(sizeLabel);
     scaleTextbox_ = new QLineEdit(toolStrip_);
-    scaleTextbox_->setFixedWidth(48);
+    scaleTextbox_->setFixedWidth(72);
     sizeLabel->setBuddy(scaleTextbox_);
     toolStrip_->addWidget(scaleTextbox_);
     toolStrip_->addSeparator();
@@ -165,8 +168,45 @@ void ImageManipulator::initializeComponent() {
     connect(scrollY_, &QScrollBar::valueChanged, this, [this] { draw(); });
     connect(ok_, &QPushButton::clicked, this, &QDialog::accept);
     connect(cancel_, &QPushButton::clicked, this, &QDialog::reject);
+    scrollX_->hide();
+    scrollY_->hide();
+}
 
-    resize(934, 662);
+void ImageManipulator::showEvent(QShowEvent* e) {
+    if (!opened_) {
+        opened_ = true;
+        resize(sizeHint());
+    }
+    QDialog::showEvent(e);  // centers the window
+}
+
+QSize ImageManipulator::openingCanvasSize() const {
+    const QSize available = screen()->availableSize();
+    const QSize map = transformedImage_.size();
+    // Room for the title bar, the toolbar and the buttons.
+    const QSizeF most(available.width() * 0.9, available.height() * 0.9 - 130);
+    double zoom = std::min({1.0, most.width() / map.width(), most.height() / map.height()});
+    if (const double longest = zoom * std::max(map.width(), map.height()); longest < 400.0) zoom *= 400.0 / longest;
+    return QSize(static_cast<int>(std::lround(zoom * map.width())), static_cast<int>(std::lround(zoom * map.height()))) + QSize(2, 2);
+}
+
+QSize ImageManipulator::viewSize() const {
+    return QSize(std::max(1, static_cast<int>(std::lround(zoom_ * transformedImage_.width()))),
+                 std::max(1, static_cast<int>(std::lround(zoom_ * transformedImage_.height()))));
+}
+
+int ImageManipulator::closeDistance() const { return static_cast<int>(std::ceil(closeThreshold / zoom_)); }
+
+void ImageManipulator::zoomAt(const QPoint& location, double factor) {
+    const QPoint offset = location - QPoint(canvasX_ + 1, canvasY_ + 1);
+    const double x = (offset.x() + scrollX_->value()) / zoom_, y = (offset.y() + scrollY_->value()) / zoom_;
+    if (factor > 1.0) showingAll_ = false;
+    zoom_ = std::min(4.0, zoom_ * factor);
+    createCanvas();
+    layout()->activate();  // the scroll bars may have come or gone
+    // Keep the same place under the mouse.
+    setScrollValue(scrollX_, static_cast<int>(std::lround(x * zoom_)) - (location.x() - canvasX_ - 1));
+    setScrollValue(scrollY_, static_cast<int>(std::lround(y * zoom_)) - (location.y() - canvasY_ - 1));
 }
 
 QImage ImageManipulator::manipulatedImage() const {
@@ -183,6 +223,21 @@ std::optional<QRect> ImageManipulator::imageCropRectangle() const {
     QPoint c = cropRectangleCorner1_;
     c += QPoint(1, 1);
     return getRectangleFromCorners(c, cropRectangleCorner2_);
+}
+
+GeneralMatrix ImageManipulator::transformation() const {
+    const bool sideways = rotation_ % 2 == 1;
+    const double w = sideways ? transformedImage_.height() : transformedImage_.width();  // scaled, not rotated
+    const double h = sideways ? transformedImage_.width() : transformedImage_.height();
+    const double sx = w / originalImage_.width(), sy = h / originalImage_.height();
+    const QPoint crop = imageCropRectangle().value_or(QRect()).topLeft();
+    const double x = crop.x(), y = crop.y();
+    switch (rotation_ % 4) {
+        case 1: return GeneralMatrix({{0, -sy, h - x}, {sx, 0, -y}, {0, 0, 1}});
+        case 2: return GeneralMatrix({{-sx, 0, w - x}, {0, -sy, h - y}, {0, 0, 1}});
+        case 3: return GeneralMatrix({{0, sy, -x}, {-sx, 0, w - y}, {0, 0, 1}});
+        default: return GeneralMatrix({{sx, 0, -x}, {0, sy, -y}, {0, 0, 1}});
+    }
 }
 
 bool ImageManipulator::croppingActive() const {
@@ -295,8 +350,8 @@ void ImageManipulator::canvasMouseWheel(QWheelEvent* e) {
     const int num = e->angleDelta().y() / 120;
     if (e->modifiers() & Qt::ControlModifier) {
         changeScale(scale_ + num * 0.1);
-    } else if (scrollY_->isEnabled() && !(e->modifiers() & Qt::ShiftModifier)) {
-        setScrollValue(scrollY_, std::max(0, std::min(scrollYMaximum() - scrollYLargeChange_, scrollY_->value() - num * scrollY_->singleStep())));
+    } else if (!(e->modifiers() & Qt::ShiftModifier)) {
+        zoomAt(location, std::pow(1.25, e->angleDelta().y() / 120.0));
     } else if (scrollX_->isEnabled()) {
         setScrollValue(scrollX_, std::max(0, std::min(scrollXMaximum() - scrollXLargeChange_, scrollX_->value() - num * scrollX_->singleStep())));
     }
@@ -327,6 +382,7 @@ void ImageManipulator::rotateClockwise() {
 }
 
 void ImageManipulator::transformImage() {
+    viewImage_ = QImage();
     const int w = static_cast<int>(scale_ * originalImage_.width());
     const int h = static_cast<int>(scale_ * originalImage_.height());
     QImage scaled(std::max(w, 1), std::max(h, 1), QImage::Format_ARGB32_Premultiplied);
@@ -346,12 +402,18 @@ void ImageManipulator::transformImage() {
 
 void ImageManipulator::createCanvas() {
     if (!canvas_) return;
-    canvasX_ = 0;
-    canvasY_ = 0;
-    canvasWidth_ = std::min(std::max(canvas_->width(), 0), transformedImage_.width() + 2);
-    canvasHeight_ = std::min(std::max(canvas_->height(), 0), transformedImage_.height() + 2);
-    scrollX_->setEnabled(canvasWidth_ - 2 < transformedImage_.width());
-    scrollY_->setEnabled(canvasHeight_ - 2 < transformedImage_.height());
+    const double all = std::min({1.0, (canvas_->width() - 2.0) / transformedImage_.width(), (canvas_->height() - 2.0) / transformedImage_.height()});
+    showingAll_ = showingAll_ || zoom_ <= all;
+    if (showingAll_) zoom_ = all;
+    scrollX_->setVisible(!showingAll_);
+    scrollY_->setVisible(!showingAll_);
+    const QSize view = viewSize();
+    canvasWidth_ = std::min(std::max(canvas_->width(), 0), view.width() + 2);
+    canvasHeight_ = std::min(std::max(canvas_->height(), 0), view.height() + 2);
+    canvasX_ = std::max(0, (canvas_->width() - canvasWidth_) / 2);
+    canvasY_ = std::max(0, (canvas_->height() - canvasHeight_) / 2);
+    scrollX_->setEnabled(canvasWidth_ - 2 < view.width());
+    scrollY_->setEnabled(canvasHeight_ - 2 < view.height());
     scrollXLargeChange_ = std::max(1, canvasWidth_ - 2);
     scrollYLargeChange_ = std::max(1, canvasHeight_ - 2);
     const QSignalBlocker bx(scrollX_), by(scrollY_);
@@ -375,17 +437,30 @@ void ImageManipulator::canvasPaint(QPainter& g) {
     if (canvasWidth_ <= 0 || canvasHeight_ <= 0) return;
     g.translate(canvasX_, canvasY_);
     g.setClipRect(QRect(0, 0, canvasWidth_, canvasHeight_));
-    const QRect destRect(1, 1, std::min(transformedImage_.width(), canvasWidth_ - 2), std::min(transformedImage_.height(), canvasHeight_ - 2));
-    const QRect srcRect(scrollX_->value(), scrollY_->value(), destRect.width(), destRect.height());
-    if (destRect.width() > 0 && destRect.height() > 0) g.drawImage(destRect, transformedImage_, srcRect);
+    const QSize view = viewSize();
+    const QRect destRect(1, 1, std::min(view.width(), canvasWidth_ - 2), std::min(view.height(), canvasHeight_ - 2));
+    if (destRect.width() > 0 && destRect.height() > 0) {
+        // A reduced map is resampled once, in screen pixels, so that thin lines stay visible.
+        const QSize pixels = view * canvas_->devicePixelRatioF();
+        const bool reduced = pixels.width() < transformedImage_.width() && pixels.height() < transformedImage_.height();
+        if (reduced && viewImage_.size() != pixels) viewImage_ = transformedImage_.scaled(pixels, Qt::IgnoreAspectRatio, Qt::SmoothTransformation);
+        const QImage& image = reduced ? viewImage_ : transformedImage_;
+        const double sx = static_cast<double>(image.width()) / view.width(), sy = static_cast<double>(image.height()) / view.height();
+        g.drawImage(QRectF(destRect), image, QRectF(scrollX_->value() * sx, scrollY_->value() * sy, destRect.width() * sx, destRect.height() * sy));
+    }
     const QColor border(Qt::black);
     g.fillRect(QRect(0, 0, canvasWidth_, 1), border);
     g.fillRect(QRect(0, 0, 1, canvasHeight_), border);
     g.fillRect(QRect(canvasWidth_ - 1, 0, 1, canvasHeight_), border);
     g.fillRect(QRect(0, canvasHeight_ - 1, canvasWidth_, 1), border);
     if (croppingActive()) {
-        const QRect r = getRectangleFromCorners(toCanvasLocation(cropRectangleCorner1_), toCanvasLocation(cropRectangleCorner2_));
-        const int left = r.x(), top = r.y(), right = r.x() + r.width(), bottom = r.y() + r.height();  // .NET semantics
+        // The corners are the map pixels just outside the rectangle.
+        const QRect crop = getRectangleFromCorners(cropRectangleCorner1_, cropRectangleCorner2_);
+        const int left = static_cast<int>(std::lround((crop.x() + 1) * zoom_)) - scrollX_->value();
+        const int top = static_cast<int>(std::lround((crop.y() + 1) * zoom_)) - scrollY_->value();
+        const int right = static_cast<int>(std::lround((crop.x() + crop.width()) * zoom_)) - scrollX_->value() + 1;
+        const int bottom = static_cast<int>(std::lround((crop.y() + crop.height()) * zoom_)) - scrollY_->value() + 1;
+        const QRect r(left, top, right - left, bottom - top);
         g.setPen(QPen(Qt::red, 1));
         g.setBrush(Qt::NoBrush);
         g.drawRect(r);
@@ -413,13 +488,13 @@ void ImageManipulator::changeScale(double newScale) {
         const bool y2AtEdge = cropRectangleCorner2_.y() == transformedImage_.height();
         cropRectangleCorner1_ = QPoint(static_cast<int>(ratio * cropRectangleCorner1_.x()), static_cast<int>(ratio * cropRectangleCorner1_.y()));
         cropRectangleCorner2_ = QPoint(static_cast<int>(ratio * cropRectangleCorner2_.x()), static_cast<int>(ratio * cropRectangleCorner2_.y()));
-        // Original quirk kept: the edge values use the unrotated image width/height.
-        if (x1AtEdge) cropRectangleCorner1_.setX(-1);
-        if (x2AtEdge) cropRectangleCorner2_.setX(static_cast<int>(newScale * originalImage_.width()));
-        if (y1AtEdge) cropRectangleCorner1_.setY(-1);
-        if (y2AtEdge) cropRectangleCorner2_.setY(static_cast<int>(newScale * originalImage_.height()));
-        updateSizeInPixelsLabel();
         transformImage();
+        // FastRoute: the original used the size of the unrotated image, which cropped a turned map.
+        if (x1AtEdge) cropRectangleCorner1_.setX(-1);
+        if (x2AtEdge) cropRectangleCorner2_.setX(transformedImage_.width());
+        if (y1AtEdge) cropRectangleCorner1_.setY(-1);
+        if (y2AtEdge) cropRectangleCorner2_.setY(transformedImage_.height());
+        updateSizeInPixelsLabel();
         createCanvas();
         draw();
     }
@@ -510,6 +585,7 @@ bool ImageManipulator::isInsideCroppingRectangle(const QPoint& location) const {
 
 std::vector<ImageManipulator::CroppingBorder> ImageManipulator::getCloseCroppingBorders(const QPoint& imageLocation) const {
     std::vector<CroppingBorder> list;
+    const int closeThreshold = closeDistance();  // in map pixels
     const int dx1 = std::abs(imageLocation.x() - cropRectangleCorner1_.x());
     const int dx2 = std::abs(imageLocation.x() - cropRectangleCorner2_.x());
     const int dy1 = std::abs(imageLocation.y() - cropRectangleCorner1_.y());
@@ -532,12 +608,9 @@ QRect ImageManipulator::getRectangleFromCorners(const QPoint& c1, const QPoint& 
 }
 
 QPoint ImageManipulator::toImageLocation(const QPoint& formLocation) const {
-    return QPoint(std::min(std::max(-1, formLocation.x() - canvasX_ - 1 + scrollX_->value()), transformedImage_.width()),
-                  std::min(std::max(-1, formLocation.y() - canvasY_ - 1 + scrollY_->value()), transformedImage_.height()));
-}
-
-QPoint ImageManipulator::toCanvasLocation(const QPoint& imageLocation) const {
-    return QPoint(imageLocation.x() - scrollX_->value() + 1, imageLocation.y() - scrollY_->value() + 1);
+    const int x = static_cast<int>(std::floor((formLocation.x() - canvasX_ - 1 + scrollX_->value()) / zoom_));
+    const int y = static_cast<int>(std::floor((formLocation.y() - canvasY_ - 1 + scrollY_->value()) / zoom_));
+    return QPoint(std::min(std::max(-1, x), transformedImage_.width()), std::min(std::max(-1, y), transformedImage_.height()));
 }
 
 void ImageManipulator::normalizeCropRectangle() {

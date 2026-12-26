@@ -6,10 +6,10 @@ The baseline is QuickRoute 2.4. "NEW" marks what FastRoute adds.
 - `[ ]`: implemented, but not (or only partly) covered by a test, unless the line says otherwise.
 
 Left out on purpose: online publishing (DOMA, WinSplits), reading GPS devices directly (import the device's
-exported files instead), the donate button.
+exported files instead), the donate button, full screen.
 
 ## Documents
-- [x] New document from map + route (New document window: map file, route file, person)
+- [x] New document from map + route (New document window: map file, route file, person); NEW: both files dropped or selected at once, first save next to the map
 - [x] Open `.qrt` (QuickRoute binary documents, all versions), QuickRoute-exported `.jpg` (embedded route data), QuickRoute 1.0 `.xml`
 - [x] Save / Save as `.qrt`; the saved file and an exported QuickRoute JPEG open again
 - [ ] Saved `.qrt` files open in the original QuickRoute (no automated test)
@@ -20,7 +20,8 @@ exported files instead), the donate button.
 
 ## Event database
 - [x] NEW: Add event: map + route file (all route formats), details from ORIS, event folder with `event.json` in the database folder
-- [x] NEW: Edit event / Event information buttons; for a document without an `event.json`, Edit creates it next to the `.qrt`
+- [x] NEW: Edit event shows and changes the details; for a document without an `event.json` it creates one next to the `.qrt`, if any details are filled in
+- [x] NEW: Change the map image or the route file in Edit event, also in the event's folder
 - [x] NEW: course and result from ORIS (by registration number, compared locally), type, sport, night, map scale, results link (filled in with the splits page of the class in ORIS) (`event.json` version 2)
 - [x] NEW: Upload to the event database website: map in three sizes, GPX, adjusted route, position (`DatabaseExporter`, `DatabaseClient`)
 - [x] NEW: Several maps of one event after a map exchange (`event.json` version 3): added at once, each open in its own window (`/map <document>`), linked later in Edit event, uploaded together with their cut routes
@@ -33,7 +34,8 @@ exported files instead), the donate button.
 - [x] NEW: HEIC / HEIF (phone photos of maps)
 - [x] NEW: PDF (page + resolution selection)
 - [ ] Map from URL
-- [ ] Map rotation / image manipulation (Image manipulator dialog)
+- [x] Map rotation / image manipulation (Image manipulator dialog)
+- [x] NEW: Rotate, crop or resize the map of the open document; routes and handles move along, with undo
 - [ ] NEW: Direct scanner connection support
 
 ## Route sources
@@ -45,8 +47,8 @@ exported files instead), the donate button.
 
 ## Route adjustment (canvas)
 - [x] Tools: pointer, adjust route (add, move and delete handles), crop route (before/after), add split time
-- [x] Zoom and pan
-- [ ] Zoom box, mouse wheel, full screen (F11), show/hide right and bottom panels
+- [x] Zoom and pan; NEW: other mouse buttons and the wheel do not interrupt moving the map
+- [ ] Zoom box, mouse wheel, show/hide right and bottom panels
 - [x] Route line rendering: simple monochrome and extended color-coded (gradient by attribute) with mask/edge, transparency, secondary color coding (split line)
 - [ ] Markers: handles, laps, start/stop, circle time radius, map reading indicators
 - [ ] Momentaneous info panel following the mouse (selectable properties), dynamic help text
@@ -68,10 +70,12 @@ exported files instead), the donate button.
 
 ## Settings
 - [x] Persistent settings, loading of translations
-- [ ] Language selection (English and 8 translations)
+- [ ] Language selection (English and 9 translations; Czech is NEW)
 - [x] NEW: Event database settings (folder, registration number, website); the upload token is encrypted
 
 ## Installation and updates
 - [ ] NEW: Installer (current user or all users) and portable ZIP
 - [x] NEW: Update check: reading the release and comparing versions
+- [x] NEW: Update window at every start if there is a new version, unless it is skipped
+- [x] NEW: Help menu
 - [ ] NEW: Downloading and running the update

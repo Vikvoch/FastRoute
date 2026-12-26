@@ -260,6 +260,65 @@ void removeMap(const QString& folder, int index) {
     saveEvent(folder, info);
 }
 
+void replaceMapFile(const QString& folder, const QString& document, const QString& source) {
+    EventInfo info = readEvent(folder);
+    const QDir dir(folder);
+    const QFileInfo file(source);
+    const auto failed = [&file] { return Exception(tr("Could not copy the file \"%1\".").arg(file.fileName())); };
+    const auto map = std::find_if(info.maps.begin(), info.maps.end(), [&](const EventMap& m) { return sameFile(m.document, document); });
+    const bool first = map == info.maps.begin();  // also without a list of maps
+    const QString old = map != info.maps.end() ? map->mapFile : info.mapFile;
+    // The document of an event with one map is found by the name of the image, so that stays.
+    const QString base = QFileInfo(old.isEmpty() ? document : old).completeBaseName();
+    const QString suffix = file.suffix().isEmpty() ? QString() : QLatin1Char('.') + file.suffix();
+    if (!file.isFile() || sameFile(suffix, QStringLiteral(".qrt"))) throw failed();
+
+    const QString target = dir.filePath(base + suffix);
+    QString kept;
+    bool copied = false;
+    try {
+        if (file.canonicalFilePath() != QFileInfo(target).canonicalFilePath()) {
+            if (QFileInfo::exists(target)) {
+                QString name = dir.filePath(base + QStringLiteral(" old") + suffix);
+                for (int n = 2; QFileInfo::exists(name); n++) name = dir.filePath(base + QStringLiteral(" old %1").arg(n) + suffix);
+                if (!QFile::rename(target, name)) throw failed();
+                kept = name;
+            }
+            if (!QFile::copy(source, target)) throw failed();
+            copied = true;
+        }
+        if (map != info.maps.end()) map->mapFile = base + suffix;
+        if (first) info.mapFile = base + suffix;
+        saveEvent(folder, info);
+    } catch (const Exception&) {
+        if (copied) QFile::remove(target);
+        if (!kept.isEmpty()) QFile::rename(kept, target);
+        throw;
+    }
+}
+
+void replaceRouteFile(const QString& folder, const QString& source, const QDateTime& startTime, const std::optional<LongLat>& startPosition) {
+    EventInfo info = readEvent(folder);
+    const QDir dir(folder);
+    const QString wanted = routeFileName(source, info);
+    const auto isSource = [&](const QString& name) { return QFileInfo(dir.filePath(name)).canonicalFilePath() == QFileInfo(source).canonicalFilePath(); };
+    QString name = wanted;
+    const qsizetype dot = wanted.indexOf(QLatin1Char('.'), QFileInfo(wanted).completeBaseName().size());
+    for (int n = 2; QFileInfo::exists(dir.filePath(name)) && !isSource(name); n++)
+        name = dot < 0 ? wanted + QStringLiteral(" %1").arg(n) : wanted.left(dot) + QStringLiteral(" %1").arg(n) + wanted.mid(dot);
+    const bool copy = !QFileInfo::exists(dir.filePath(name));
+    if (copy && !QFile::copy(source, dir.filePath(name))) throw Exception(tr("Could not copy the file \"%1\".").arg(QFileInfo(source).fileName()));
+    info.routeFile = name;
+    info.startTime = startTime;
+    info.startPosition = startPosition;
+    try {
+        saveEvent(folder, info);
+    } catch (const Exception&) {
+        if (copy) QFile::remove(dir.filePath(name));
+        throw;
+    }
+}
+
 FolderPlan planFolder(const QString& databaseFolder, const EventInfo& info) {
     FolderPlan plan;
     const std::vector<DayFolder> existing = foldersOfDay(databaseFolder, info.date);

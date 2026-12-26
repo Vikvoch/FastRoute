@@ -87,6 +87,10 @@ bool isEventDocument(const QString& folder, const QString& document);
 EventMap addMap(const QString& folder, const QString& first, const QString& source);
 // `index` is the position in EventInfo::maps, from 1. Keeps the files.
 void removeMap(const QString& folder, int index);
+// Replace the image of the map with this document, or the recorded route, with a copy of `source`. The old files stay
+// in the folder: a map image whose name the new one needs becomes "name old". Throw fr::Exception.
+void replaceMapFile(const QString& folder, const QString& document, const QString& source);
+void replaceRouteFile(const QString& folder, const QString& source, const QDateTime& startTime, const std::optional<LongLat>& startPosition);
 
 // Replaces characters that are not allowed in Windows file names and removes trailing dots and spaces.
 QString sanitizeFileName(const QString& name);

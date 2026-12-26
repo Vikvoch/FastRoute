@@ -76,6 +76,7 @@
 #include "core/RouteLineSettings.h"
 #include "core/Session.h"
 #include "core/SessionCollection.h"
+#include "core/UpdateInfo.h"
 #include "core/SessionInfo.h"
 #include "core/SessionPerson.h"
 #include "core/SessionSettings.h"
@@ -89,6 +90,7 @@
 #include "core/actions/DeleteLapAction.h"
 #include "core/actions/EditLapAction.h"
 #include "core/actions/IAction.h"
+#include "core/actions/TransformMapAction.h"
 #include "core/actions/TrimRouteAndAddLapsAction.h"
 #include "core/exporters/ColorRangeProperties.h"
 #include "core/exporters/ImageExporterProperties.h"
@@ -111,7 +113,6 @@
 #include "ui/dialogs/ColorRangeIntervalEditor.h"
 #include "ui/dialogs/AddEventForm.h"
 #include "ui/dialogs/CreateNewForm.h"
-#include "ui/dialogs/EventInfoForm.h"
 #include "ui/dialogs/DatabaseSettingsForm.h"
 #include "ui/dialogs/UploadEventForm.h"
 #include "ui/dialogs/ExceptionMessageBox.h"
@@ -119,6 +120,7 @@
 #include "ui/dialogs/ExportImageSizeSelector.h"
 #include "ui/dialogs/ExportRouteDataDialog.h"
 #include "ui/dialogs/GradientEditor.h"
+#include "ui/dialogs/ImageManipulator.h"
 #include "ui/dialogs/KmlPropertySelectorDialog.h"
 #include "ui/dialogs/OpenMultipleFilesInGoogleEarthDialog.h"
 #include "ui/dialogs/SelectRoutePropertyTypesForm.h"
@@ -142,6 +144,9 @@
 #include "core/exporters/KmlMultipleFilesExporter.h"
 #include "core/exporters/KmlProperties.h"
 #include "core/exporters/RouteDataExporter.h"
+#include "core/importers/ImportResult.h"
+#include "core/importers/RouteFileFormat.h"
+#include "core/importers/SupportedImportFormatManager.h"
 
 namespace fr::ui {
 
@@ -653,15 +658,13 @@ void MainWindow::initializeComponent() {
     menuEdit_->addAction(menuEditChangeStartTime_);
 
     menuView_ = menuBar_->addMenu(QString());
-    menuViewFullScreen_ = makeAction("menuViewFullScreen", true);
-    menuViewFullScreen_->setShortcut(QKeySequence(Qt::Key_F11));
     menuViewRightPanelVisible_ = makeAction("menuViewRightPanelVisible", true);
     menuViewRightPanelVisible_->setChecked(true);
     menuViewRightPanelVisible_->setShortcut(QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_R));
     menuViewBottomPanelVisible_ = makeAction("menuViewBottomPanelVisible", true);
     menuViewBottomPanelVisible_->setChecked(true);
     menuViewBottomPanelVisible_->setShortcut(QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_B));
-    menuView_->addActions({menuViewFullScreen_, menuViewRightPanelVisible_, menuViewBottomPanelVisible_});
+    menuView_->addActions({menuViewRightPanelVisible_, menuViewBottomPanelVisible_});
 
     menuTools_ = menuBar_->addMenu(QString());
     menuToolsOpenInGoogleEarth_ = makeAction("menuToolsOpenInGoogleEarth");
@@ -680,18 +683,23 @@ void MainWindow::initializeComponent() {
 
     menuHelp_ = menuBar_->addMenu(QString());
     menuHelpHelp_ = makeAction("menuHelpHelp");
+    menuHelpHelp_->setShortcut(QKeySequence(Qt::Key_F1));
+    menuHelpWhatsNew_ = makeAction(QString());
+    menuHelpReportProblem_ = makeAction(QString());
     menuHelpAbout_ = makeAction(QString());
     menuHelpCheckForUpdates_ = makeAction(QString());
     menuHelpCheckForUpdates_->setIcon(theme::icon("update"));
     menuHelp_->addAction(menuHelpHelp_);
+    menuHelp_->addAction(menuHelpWhatsNew_);
+    menuHelp_->addAction(menuHelpReportProblem_);
     menuHelp_->addSeparator();
     menuHelp_->addAction(menuHelpCheckForUpdates_);
     menuHelp_->addAction(menuHelpAbout_);
 
     // Without a visible menu bar the menu actions must belong to the window for their shortcuts to work.
     addActions({menuFileNew_, menuFileAddEvent_, menuFileOpen_, menuFileSave_, menuFileSaveAs_, menuFileExportImage_, menuFileExportGPX_, menuFileExportKMZ_,
-                menuFileExportRouteData_, menuEditUndo_, menuEditRedo_, menuViewFullScreen_, menuViewRightPanelVisible_,
-                menuViewBottomPanelVisible_, menuToolsOpenInGoogleEarth_, menuToolsOpenMultipleFilesInGoogleEarth_});
+                menuFileExportRouteData_, menuEditUndo_, menuEditRedo_, menuViewRightPanelVisible_,
+                menuViewBottomPanelVisible_, menuToolsOpenInGoogleEarth_, menuToolsOpenMultipleFilesInGoogleEarth_, menuHelpHelp_});
 
     // Drop-down menus of the header buttons.
     // Each starts with the button's own command; recent documents follow the separator.
@@ -707,14 +715,11 @@ void MainWindow::initializeComponent() {
     auto* googleEarthMenu = new QMenu(this);
     googleEarthMenu->addAction(menuToolsOpenInGoogleEarth_);
     googleEarthMenu->addAction(menuToolsOpenMultipleFilesInGoogleEarth_);
-    // Settings: no QuickRoute help, the original is credited in the About box.
-    auto* helpMenu = new QMenu(this);
-    helpMenu->addAction(menuSettingsLanguage_);
-    helpMenu->addAction(menuSettingsDatabase_);
-    helpMenu->addAction(menuHelpCheckForUpdates_);
-    helpMenu->addAction(menuHelpAbout_);
-    helpMenu->addSeparator();
-    helpMenu->addAction(menuFileExit_);
+    auto* settingsMenu = new QMenu(this);
+    settingsMenu->addAction(menuSettingsLanguage_);
+    settingsMenu->addAction(menuSettingsDatabase_);
+    settingsMenu->addSeparator();
+    settingsMenu->addAction(menuFileExit_);
     const auto attachMenu = [](QToolBar* bar, QAction* action, QMenu* menu) {
         if (auto* b = qobject_cast<QToolButton*>(bar->widgetForAction(action))) {
             b->setMenu(menu);
@@ -744,15 +749,15 @@ void MainWindow::initializeComponent() {
     exportButton_->setMenu(menuFileExport_);
     toolStrip_->addWidget(exportButton_);
     toolStrip_->addSeparator();
-    toolStrip_->addActions({toolStripUndo_, toolStripRedo_, menuEditChangeStartTime_});
-    // For the event.json in the document's folder; editing creates it if there is none.
+    manipulateMap_ = new QAction(theme::icon("crop"), QString(), this);
+    manipulateMap_->setObjectName("manipulateMap");
+    toolStrip_->addActions({toolStripUndo_, toolStripRedo_, menuEditChangeStartTime_, manipulateMap_});
+    // The event.json in the document's folder (editing creates it if there is none) and the document's files.
     editEvent_ = new QAction(theme::icon("edit"), QString(), this);
     editEvent_->setObjectName("editEvent");
-    eventInfo_ = new QAction(theme::icon("info"), QString(), this);
-    eventInfo_->setObjectName("eventInfo");
     uploadEvent_ = new QAction(theme::icon("upload"), QString(), this);
     uploadEvent_->setObjectName("uploadEvent");
-    toolStrip_->addActions({editEvent_, eventInfo_, uploadEvent_});
+    toolStrip_->addActions({editEvent_, uploadEvent_});
     headerLayout->addWidget(toolStrip_);
 
     // ---- Map tools as one segmented group (the zoom tools are replaced by the zoom buttons)
@@ -798,7 +803,7 @@ void MainWindow::initializeComponent() {
     headerLayout->addWidget(zoomGroup_);
     headerLayout->addStretch(1);
 
-    // ---- Google Earth, panel toggles, full screen and help
+    // ---- Google Earth, panel toggles, settings and help
     viewBar_ = new QToolBar(header_);
     viewBar_->setObjectName("viewBar");
     viewBar_->setIconSize(headerIconSize);
@@ -806,20 +811,24 @@ void MainWindow::initializeComponent() {
     viewBar_->addAction(toolStripOpenInGoogleEarth_);
     attachMenu(viewBar_, toolStripOpenInGoogleEarth_, googleEarthMenu);
     tstSeparator4_ = viewBar_->addSeparator();
-    toolStripFullScreen_ = makeAction("toolStripFullScreen", true);
     toolStripRightPanelVisible_ = makeAction("toolStripRightPanelVisible", true);
     toolStripRightPanelVisible_->setChecked(true);
     toolStripBottomPanelVisible_ = makeAction("toolStripBottomPanelVisible", true);
     toolStripBottomPanelVisible_->setChecked(true);
-    viewBar_->addActions({toolStripRightPanelVisible_, toolStripBottomPanelVisible_, toolStripFullScreen_});
+    viewBar_->addActions({toolStripRightPanelVisible_, toolStripBottomPanelVisible_});
     tstToolsSeparator_ = viewBar_->addSeparator();
-    toolStripHelp_ = makeAction("toolStripHelp");  // kept for its translation; Help is in the settings menu
     settingsButton_ = new QToolButton(viewBar_);
     settingsButton_->setObjectName("settingsButton");
     settingsButton_->setIcon(theme::icon("gear"));
     settingsButton_->setPopupMode(QToolButton::InstantPopup);
-    settingsButton_->setMenu(helpMenu);
+    settingsButton_->setMenu(settingsMenu);
     viewBar_->addWidget(settingsButton_);
+    helpButton_ = new QToolButton(viewBar_);
+    helpButton_->setObjectName("helpButton");
+    helpButton_->setIcon(theme::icon("help"));
+    helpButton_->setPopupMode(QToolButton::InstantPopup);
+    helpButton_->setMenu(menuHelp_);
+    viewBar_->addWidget(helpButton_);
     headerLayout->addWidget(viewBar_);
     for (QToolBar* b : {toolGroup_, viewBar_}) b->setSizePolicy(QSizePolicy::Fixed, b->sizePolicy().verticalPolicy());
     setMenuWidget(header_);
@@ -1142,8 +1151,8 @@ void MainWindow::initializeComponent() {
     connect(menuFileNew_, &QAction::triggered, this, [this] { newDocument(); });
     connect(toolStripNew_, &QAction::triggered, this, [this] { newDocument(); });
     connect(menuFileAddEvent_, &QAction::triggered, this, [this] { addEvent(); });
+    connect(manipulateMap_, &QAction::triggered, this, &MainWindow::manipulateMap);
     connect(editEvent_, &QAction::triggered, this, &MainWindow::editEvent);
-    connect(eventInfo_, &QAction::triggered, this, &MainWindow::showEventInfo);
     connect(uploadEvent_, &QAction::triggered, this, &MainWindow::uploadEvent);
     startInstance = [](const QStringList& args) { return QProcess::startDetached(QCoreApplication::applicationFilePath(), args); };
     connect(menuSettingsDatabase_, &QAction::triggered, this, [this] { DatabaseSettingsForm(applicationSettings_, this).exec(); });
@@ -1176,8 +1185,6 @@ void MainWindow::initializeComponent() {
     connect(menuEditRedo_, &QAction::triggered, this, &MainWindow::redo);
     connect(toolStripRedo_, &QAction::triggered, this, &MainWindow::redo);
     connect(menuEditChangeStartTime_, &QAction::triggered, this, &MainWindow::changeStartTime);
-    connect(menuViewFullScreen_, &QAction::toggled, this, [this](bool c) { if (!updatingUINow()) toggleFullScreen(c); });
-    connect(toolStripFullScreen_, &QAction::toggled, this, [this](bool c) { if (!updatingUINow()) toggleFullScreen(c); });
     connect(menuViewRightPanelVisible_, &QAction::toggled, this, [this](bool c) { if (!updatingUINow()) toggleRightPanel(c); });
     connect(toolStripRightPanelVisible_, &QAction::toggled, this, [this](bool c) { if (!updatingUINow()) toggleRightPanel(c); });
     connect(menuViewBottomPanelVisible_, &QAction::toggled, this, [this](bool c) { if (!updatingUINow()) toggleBottomPanel(c); });
@@ -1189,7 +1196,8 @@ void MainWindow::initializeComponent() {
     connect(menuToolsOpenMultipleFilesInGoogleEarth_, &QAction::triggered, this, &MainWindow::openMultipleFilesInGoogleEarth);
     connect(menuSettingsLanguage_, &QAction::triggered, this, &MainWindow::selectUICulture);
     connect(menuHelpHelp_, &QAction::triggered, this, &MainWindow::showHelp);
-    connect(toolStripHelp_, &QAction::triggered, this, &MainWindow::showHelp);
+    connect(menuHelpWhatsNew_, &QAction::triggered, this, [] { QDesktopServices::openUrl(QUrl(QLatin1String(update::kRepositoryUrl) + QStringLiteral("/releases"))); });
+    connect(menuHelpReportProblem_, &QAction::triggered, this, [] { QDesktopServices::openUrl(QUrl(QLatin1String(update::kRepositoryUrl) + QStringLiteral("/issues"))); });
     connect(menuHelpAbout_, &QAction::triggered, this, [this] {
         AboutBox box(this);
         box.exec();
@@ -1304,7 +1312,6 @@ void MainWindow::retranslateUi() {
     menuEditRedo_->setText(tr("&Redo"));
     menuEditChangeStartTime_->setText(tr("Change &start time..."));
     menuView_->setTitle(tr("&View"));
-    menuViewFullScreen_->setText(tr("&Full screen"));
     menuViewRightPanelVisible_->setText(tr("Show &right panel"));
     menuViewBottomPanelVisible_->setText(tr("Show &bottom panel"));
     menuTools_->setTitle(tr("&Tools"));
@@ -1314,14 +1321,17 @@ void MainWindow::retranslateUi() {
     menuSettingsLanguage_->setText(tr("&Language..."));
     menuSettingsDatabase_->setText(tr("Event database..."));
     menuHelp_->setTitle(tr("&Help"));
-    menuHelpHelp_->setText(tr("&Help..."));
+    menuHelpHelp_->setText(tr("User guide"));
+    menuHelpWhatsNew_->setText(tr("What's new"));
+    menuHelpReportProblem_->setText(tr("Report a problem"));
+    helpButton_->setToolTip(tr("Help"));
     menuHelpAbout_->setText(tr("&About..."));
     menuHelpCheckForUpdates_->setText(tr("Check for updates..."));
 
     toolStripNew_->setToolTip(tr("New (Ctrl+N)"));
     toolStripOpen_->setToolTip(tr("Open (Ctrl+O)"));
+    manipulateMap_->setText(tr("Rotate, crop or resize the map"));
     editEvent_->setText(tr("Edit event"));
-    eventInfo_->setText(tr("Event information"));
     uploadEvent_->setText(tr("Upload to the website"));
     toolStripSave_->setToolTip(tr("Save (Ctrl+S)"));
     toolStripUndo_->setToolTip(tr("Undo (Ctrl+Z)"));
@@ -1334,10 +1344,8 @@ void MainWindow::retranslateUi() {
     toolStripToolZoomIn_->setToolTip(tr("Zoom in"));
     toolStripToolZoomOut_->setToolTip(tr("Zoom out"));
     toolStripOpenInGoogleEarth_->setToolTip(tr("Open in Google Earth (Ctrl+E)"));
-    toolStripFullScreen_->setToolTip(tr("Full screen (F11)"));
     toolStripRightPanelVisible_->setToolTip(tr("Show right panel (Ctrl+Shift+R)"));
     toolStripBottomPanelVisible_->setToolTip(tr("Show bottom panel (Ctrl+Shift+B)"));
-    toolStripHelp_->setToolTip(tr("Help"));
     colorCodingAttributes_->setToolTip(tr("Color code the route by..."));
     colorRangeStartValue_->setToolTip(tr("Starting value of color range"));
     colorRangeIntervalSlider_->setToolTip(tr("Route line color coding"));
@@ -1529,27 +1537,31 @@ QString MainWindow::eventFolder() const {
     return database::isEventFolder(folder) ? folder : QString();
 }
 
-void MainWindow::editEvent() {
-    if (!canvas_->document()) return;
+bool MainWindow::editEvent() {
+    if (!canvas_->document()) return false;
     AddEventForm form(applicationSettings_, this);
     form.setOpenDocument([this] { return eventDocument(); }, [this](const QString& fileName) { startForMap(fileName); });
-    const auto openAddedMaps = [this, &form] {
-        for (const QString& document : form.addedMaps()) startForMap(QDir(eventFolder()).filePath(document));
-    };
-    if (const QString folder = eventFolder(); !folder.isEmpty()) {
-        if (form.editEvent(folder) && form.exec() == QDialog::Accepted) openAddedMaps();
-        return;
-    }
+    form.setChangeFiles([this](const QString& fileName) { return changeMapFile(fileName); },
+                        [this](const QString& fileName, const importers::ImportResultPtr& result) { return changeRouteFile(fileName, result); });
     const QString documentName = canvas_->document()->fileName();
-    form.describeEvent(documentEventInfo(), mapSourceName_.isEmpty() ? documentName : mapSourceName_, [this] {
-        // event.json belongs next to the document, so that has to be saved first.
-        if (canvas_->document()->fileName().isNull()) saveDocument();
-        const QString fileName = canvas_->document()->fileName();
-        return fileName.isEmpty() ? QString() : QFileInfo(fileName).absolutePath();
-    });
+    if (const QString folder = eventFolder(); !folder.isEmpty()) {
+        if (!form.editEvent(folder)) return false;
+        // The open document may not be one of the event's maps.
+        if (!database::isEventDocument(folder, eventDocument())) form.showFiles(mapSourceName_, routeSourceName_);
+    } else {
+        form.describeEvent(documentEventInfo(), mapSourceName_.isEmpty() ? documentName : mapSourceName_, [this] {
+            // event.json belongs next to the document, so that has to be saved first.
+            if (canvas_->document()->fileName().isNull()) saveDocument();
+            const QString fileName = canvas_->document()->fileName();
+            return fileName.isEmpty() ? QString() : QFileInfo(fileName).absolutePath();
+        });
+        if (!documentName.isEmpty()) form.showFolder(QFileInfo(documentName).absolutePath());
+    }
     const bool accepted = form.exec() == QDialog::Accepted;
     updateUI();
-    if (accepted) openAddedMaps();
+    if (accepted)
+        for (const QString& document : form.addedMaps()) startForMap(QDir(eventFolder()).filePath(document));
+    return accepted;
 }
 
 database::EventInfo MainWindow::documentEventInfo() const {
@@ -1567,18 +1579,87 @@ database::EventInfo MainWindow::documentEventInfo() const {
     return info;
 }
 
-void MainWindow::showEventInfo() {
-    if (!canvas_->document()) return;
-    database::EventInfo event = documentEventInfo();
-    QString folder = eventFolder();
+bool MainWindow::changeMapFile(const QString& fileName) {
+    const DocumentPtr doc = canvas_->document();
+    CreateNewForm form(QString(), applicationSettings_, QApplication::activeModalWidget());
+    form.setMapImageFileName(fileName);
+    if (!form.readMap()) return false;
+    const bool adjusted = std::any_of(doc->sessions()->begin(), doc->sessions()->end(), [](const SessionPtr& s) { return !s->handleCollection().empty(); });
+    if (adjusted && !doc->fitsAdjustment(*form.map()) && !confirmNewAdjustment()) return false;
     try {
-        if (!folder.isEmpty()) event = database::readEvent(folder);
-        else if (const QString fileName = canvas_->document()->fileName(); !fileName.isEmpty()) folder = QFileInfo(fileName).absolutePath();
+        if (const QString folder = eventFolder(); !folder.isEmpty() && database::isEventDocument(folder, eventDocument()))
+            database::replaceMapFile(folder, eventDocument(), fileName);
     } catch (const fr::Exception& e) {
-        QMessageBox::critical(this, eventInfo_->text(), e.message());
-        return;
+        QMessageBox::critical(QApplication::activeModalWidget(), editEvent_->text(), e.message());
+        return false;
     }
-    EventInfoForm(event, folder, this).exec();
+    mapSourceName_ = QFileInfo(fileName).fileName();
+    mapSourceFolder_ = QFileInfo(fileName).absolutePath();
+    doc->replaceMap(form.map(), form.initialTransformation());
+    showChangedDocument();
+    return true;
+}
+
+bool MainWindow::changeRouteFile(const QString& fileName, const importers::ImportResultPtr& result) {
+    const DocumentPtr doc = canvas_->document();
+    const SessionPtr session = canvas_->currentSession();
+    if (!session) return false;
+    const RoutePtr route = result->route();
+    const WaypointPtr first = route->firstWaypoint();
+    if (!session->handleCollection().empty() && !confirmNewAdjustment()) return false;
+    try {
+        if (const QString folder = eventFolder(); !folder.isEmpty() && database::isEventDocument(folder, eventDocument()))
+            database::replaceRouteFile(folder, fileName, first->time().toLocalTime().toQDateTime(), first->longLat());
+    } catch (const fr::Exception& e) {
+        QMessageBox::critical(QApplication::activeModalWidget(), editEvent_->text(), e.message());
+        return false;
+    }
+    routeSourceName_ = QFileInfo(fileName).fileName();
+    const SessionPtr replaced = doc->replaceRoute(session, route, result->laps());
+    canvas_->setCurrentSession(replaced);
+    SessionCollection selected;
+    selected.add(replaced);
+    canvas_->setSelectedSessions(selected);
+    initColorRangeIntervals();
+    showChangedDocument();
+    return true;
+}
+
+void MainWindow::manipulateMap() {
+    const DocumentPtr doc = canvas_->document();
+    if (!doc) return;
+    ImageManipulator form(doc->map()->image(), this);
+    form.setWindowTitle(manipulateMap_->text());
+    if (form.exec() != QDialog::Accepted || !form.isManipulated()) return;
+    const auto action = std::make_shared<actions::TransformMapAction>(doc, std::make_shared<Map>(form.manipulatedImage()), form.transformation());
+    action->execute();
+    handleAction(action);
+}
+
+bool MainWindow::confirmNewAdjustment() {
+    return QMessageBox::question(QApplication::activeModalWidget(), editEvent_->text(), tr("The route has to be adjusted to the map again. Continue?"), QMessageBox::Yes | QMessageBox::No,
+                                 QMessageBox::No) == QMessageBox::Yes;
+}
+
+void MainWindow::showChangedDocument() {
+    const int row = static_cast<int>(std::find(canvas_->document()->sessions()->begin(), canvas_->document()->sessions()->end(), canvas_->currentSession()) -
+                                     canvas_->document()->sessions()->begin());
+    documentChanged_ = true;
+    updatingUINowCounter_++;
+    populateSessionList();
+    sessions_->setCurrentRow(row);
+    updatingUINowCounter_--;
+    resetActionStacks();  // they refer to the old map or route
+    calculateLapInfo();
+    calculateMomentaneousInfoLabelRectangles();
+    createLapHistogram();
+    drawLapHistogram();
+    createLineGraph();
+    drawLineGraph();
+    canvas_->init();
+    canvas_->setCurrentMouseTool(Canvas::MouseTool::AdjustRoute);
+    fitMapAfterOpening();
+    updateUI();
 }
 
 void MainWindow::uploadEvent() {
@@ -1586,9 +1667,13 @@ void MainWindow::uploadEvent() {
     const auto configured = [this] { return !applicationSettings_->databaseUrl().isEmpty() && !applicationSettings_->databaseToken().isEmpty(); };
     if (!configured()) DatabaseSettingsForm(applicationSettings_, this).exec();
     if (!configured()) return;
-    if (eventFolder().isEmpty()) editEvent();  // the website needs the event's details
+    // The website needs the event's details.
+    if (eventFolder().isEmpty() && !editEvent()) return;
     const QString folder = eventFolder();
-    if (folder.isEmpty()) return;
+    if (folder.isEmpty()) {
+        QMessageBox::information(this, uploadEvent_->text(), tr("Fill in the details of the event before uploading it."));
+        return;
+    }
     try {
         std::vector<exporters::DatabaseExporter::MapSource> maps;
         if (database::isEventDocument(folder, eventDocument())) {
@@ -1702,7 +1787,9 @@ void MainWindow::initPersons(CreateNewForm& form) {
 
 void MainWindow::showNewDocument(const CreateNewForm& form) {
     databaseDocumentFileName_.clear();
-    mapSourceName_ = QFileInfo(form.mapImageFileName()).fileName();
+    const QFileInfo map(form.mapImageFileName());
+    mapSourceName_ = map.fileName();
+    mapSourceFolder_ = map.isFile() ? map.absolutePath() : QString();
     routeSourceName_ = QFileInfo(form.routeFileName()).fileName();
     beginWork();
     try {
@@ -1843,6 +1930,7 @@ bool MainWindow::openDocumentWithFileName(const QString& fileNameIn, QuickRouteF
             for (const auto& [a, rls] : session->settings()->routeLineSettingsCollection()) rls->replaceAutomaticMonochromeColor();
         databaseDocumentFileName_.clear();
         mapSourceName_.clear();
+        mapSourceFolder_.clear();
         routeSourceName_.clear();
         canvas_->setDocument(document);
         canvas_->setCurrentSession((*document->sessions())[0]);
@@ -1912,6 +2000,7 @@ void MainWindow::saveDocumentShowDialog() {
                                                                                                           : untitledDocumentFileNameProposal_;
     QString dir = !doc->fileName().isNull() ? QFileInfo(doc->fileName()).absolutePath()
                   : !databaseDocumentFileName_.isEmpty() ? QFileInfo(databaseDocumentFileName_).absolutePath()
+                  : !mapSourceFolder_.isEmpty() ? mapSourceFolder_
                                             : initialFolder(static_cast<int>(ApplicationSettings::FileDialogType::SaveDocument));
     int filterIndex = 1;
     const QString fileName = showFileDialog(true, Strings::SaveAsTitle(), Strings::FileFilter_QuickRouteFiles(), dir,
@@ -2307,6 +2396,10 @@ void MainWindow::updateAfterAction(const actions::IActionPtr& action) {
         createLineGraph();
         drawLineGraph();
     }
+    if (dynamic_cast<actions::TransformMapAction*>(a)) {
+        canvas_->init();
+        fitMapAfterOpening();
+    }
 }
 
 void MainWindow::handleAction(const actions::IActionPtr& action) {
@@ -2356,8 +2449,8 @@ void MainWindow::updateUI() {
     menuViewRightPanelVisible_->setEnabled(hasDoc);
     menuViewBottomPanelVisible_->setEnabled(hasDoc);
     toolStripSave_->setEnabled(hasDoc);
+    manipulateMap_->setVisible(hasDoc);
     editEvent_->setVisible(hasDoc);
-    eventInfo_->setVisible(hasDoc);
     uploadEvent_->setVisible(hasDoc);
     toolStripUndo_->setEnabled(!undoStack_.empty());
     toolStripRedo_->setEnabled(!redoStack_.empty());
@@ -2384,8 +2477,6 @@ void MainWindow::updateUI() {
     tstSeparator4_->setVisible(hasDoc);
     toolStripOpenInGoogleEarth_->setVisible(hasDoc);
     tstToolsSeparator_->setVisible(hasDoc);
-    toolStripFullScreen_->setChecked(fullScreen_);
-    menuViewFullScreen_->setChecked(fullScreen_);
     toolStripRightPanelVisible_->setVisible(hasDoc);
     toolStripBottomPanelVisible_->setVisible(hasDoc);
     toolStripRightPanelVisible_->setChecked(applicationSettings_->rightPanelVisible());
@@ -3362,7 +3453,7 @@ void MainWindow::canvasCurrentSessionChanged() {
 }
 
 // -----------------------------------------------------------------------------------------------
-// Recent documents, panels, full screen, misc
+// Recent documents, panels, misc
 
 void MainWindow::updateRecentDocumentsListInMenu() {
     for (QAction* a : recentDocumentActions_) {
@@ -3385,29 +3476,6 @@ void MainWindow::updateRecentDocumentsListInMenu() {
     }
 }
 
-void MainWindow::toggleFullScreen(bool visible) {
-    if (updatingUINow()) return;
-    if (visible) {
-        if (!fullScreen_) {
-            fullScreen_ = true;
-            savedWindowState_ = windowState();
-            savedGeometry_ = geometry();
-            savedRightPanelVisible_ = applicationSettings_->rightPanelVisible();
-            savedBottomPanelVisible_ = applicationSettings_->bottomPanelVisible();
-            applicationSettings_->setRightPanelVisible(false);
-            applicationSettings_->setBottomPanelVisible(false);
-            showFullScreen();
-        }
-    } else if (fullScreen_) {
-        setWindowState(savedWindowState_);
-        if (!(savedWindowState_ & (Qt::WindowMaximized | Qt::WindowFullScreen))) setGeometry(savedGeometry_);
-        applicationSettings_->setRightPanelVisible(savedRightPanelVisible_);
-        applicationSettings_->setBottomPanelVisible(savedBottomPanelVisible_);
-        fullScreen_ = false;
-    }
-    updateUI();
-}
-
 void MainWindow::toggleRightPanel(bool visible) {
     if (updatingUINow()) return;
     applicationSettings_->setRightPanelVisible(visible);
@@ -3420,13 +3488,7 @@ void MainWindow::toggleBottomPanel(bool visible) {
     updateUI();
 }
 
-void MainWindow::showHelp() {
-    const QString url = Strings::HelpUrl();
-    if (url.isEmpty() || !QDesktopServices::openUrl(QUrl(url))) {
-        AboutBox box(this);
-        box.exec();
-    }
-}
+void MainWindow::showHelp() { QDesktopServices::openUrl(QUrl(QLatin1String(update::kRepositoryUrl) + QStringLiteral("/blob/main/docs/USER_GUIDE.md"))); }
 
 void MainWindow::checkForUpdatesAtStartup() { updateChecker_->checkAtStartup(); }
 
@@ -3528,15 +3590,10 @@ void MainWindow::closeEvent(QCloseEvent* e) {
         e->ignore();
         return;
     }
-    if (!fullScreen_) {
-        applicationSettings_->setWindowState(isMaximized() ? FormWindowState::Maximized : FormWindowState::Normal);
-        if (!isMaximized()) {
-            applicationSettings_->setWindowSize(size());
-            applicationSettings_->setWindowLocation(pos());
-        }
-    } else {
-        applicationSettings_->setRightPanelVisible(savedRightPanelVisible_);
-        applicationSettings_->setBottomPanelVisible(savedBottomPanelVisible_);
+    applicationSettings_->setWindowState(isMaximized() ? FormWindowState::Maximized : FormWindowState::Normal);
+    if (!isMaximized()) {
+        applicationSettings_->setWindowSize(size());
+        applicationSettings_->setWindowLocation(pos());
     }
     applicationSettings_->save();
     e->accept();

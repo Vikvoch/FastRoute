@@ -4,7 +4,6 @@
 #include "core/Strings.h"
 
 #include <QApplication>
-#include <QDateTime>
 #include <QDesktopServices>
 #include <QDialog>
 #include <QDialogButtonBox>
@@ -32,8 +31,7 @@ namespace fr::ui {
 
 namespace {
 
-constexpr qint64 kMinSecondsBetweenAutomaticChecks = 20 * 3600;
-constexpr int kStartupDelayMs = 3000;
+constexpr int kStartupDelayMs = 1000;
 constexpr int kRequestTimeoutMs = 15000;
 
 QUrl latestReleaseUrl() {
@@ -107,8 +105,6 @@ bool UpdateChecker::isInstalledCopy() {
 
 void UpdateChecker::checkAtStartup() {
     if (!settings_->checkForUpdates()) return;
-    const QDateTime last = QDateTime::fromString(settings_->lastUpdateCheck(), Qt::ISODate);
-    if (last.isValid() && last.secsTo(QDateTime::currentDateTimeUtc()) < kMinSecondsBetweenAutomaticChecks) return;
     QTimer::singleShot(kStartupDelayMs, this, [this] { check(false); });
 }
 
@@ -127,10 +123,6 @@ void UpdateChecker::check(bool interactive) {
         const QByteArray body = reply->readAll();
         const auto release = reply->error() == QNetworkReply::NoError ? update::parseRelease(body, update::installerAssetSuffix())
                                                                        : std::nullopt;
-        if (!interactive) {
-            settings_->setLastUpdateCheck(QDateTime::currentDateTimeUtc().toString(Qt::ISODate));
-            settings_->save();
-        }
         if (!release) {
             // 404: no release published yet (or the repository is not public).
             if (interactive && status == 404)

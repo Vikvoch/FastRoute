@@ -29,12 +29,14 @@ FastRoute runs on 64-bit Windows.
 You need a map image and a route file from your watch.
 
 1. Press **New** (Ctrl+N).
-2. Choose the map image. For a PDF, also choose the page and the resolution. The **Change** link next to the image
-   size lets you rotate, crop or resize the map.
-3. Choose the route file and your name, then press **OK**. If the file holds several activities, FastRoute asks which
-   one to use.
+2. Drop the map image and the route file on the window, or press either **Browse...** button and select both files at
+   once (hold Ctrl). You can also choose them one at a time.
+   - For a PDF map, also choose the page and the resolution.
+   - The **Change** link next to the image size lets you rotate, crop or resize the map.
+3. Choose your name, then press **OK**. If the file holds several activities, FastRoute asks which one to use.
 4. [Adjust the route](#adjust-the-route) to the map.
-5. Press **Save** (Ctrl+S). The `.qrt` file contains the map, the route and your adjustments.
+5. Press **Save** (Ctrl+S). The `.qrt` file contains the map, the route and your adjustments. The first time,
+   FastRoute suggests the folder of the map image.
 
 To keep your races in order with their details and results, start with
 [Add event](#event-database) instead of **New**.
@@ -54,6 +56,11 @@ A new document opens with the **Adjust route** tool selected.
 
 Drag a handle to move it again. Ctrl+click deletes it. To add a handle close to an existing one, hold Shift.
 Undo with Ctrl+Z.
+
+To turn, crop or shrink the map itself, press **Rotate, crop or resize the map** in the toolbar. Turn it with the
+arrows, drag a rectangle over the part to keep, or enter a size in percent, then press **OK**. The window shows the
+whole map; zoom in with the mouse wheel and drag with the right button to move around. The adjusted route moves along
+with the map. The original image file does not change.
 
 ## Split times and cropping
 
@@ -125,8 +132,13 @@ published yet, open the event later, press **Edit event** and then **Refresh**.
 
 ### Details of the open event
 
-- **Edit event** changes the details. If the open file has no event yet, this creates one next to it.
-- **Event information** shows the details, with links to ORIS and the results.
+**Edit event** shows and changes the details, with links to ORIS and the results. If the open file has no event yet, press
+**Save** to create one next to it. Nothing is created if you leave all the details empty.
+
+- The **Browse...** buttons next to the map and the route choose another file for the open document. It changes when you
+  press **Save**. In an event's folder the new file is copied there and the old one is kept. Save the document afterwards.
+  - A new map of the same shape, such as a better scan, keeps your adjustment. Otherwise adjust the route again.
+  - A new route replaces the old one with its laps and adjustment. With several maps, change it in each map's window.
 
 ### Map exchange
 
@@ -189,6 +201,7 @@ needs times.
 | On the map | |
 |---|---|
 | Drag an empty place, or drag with the right button | move the map |
+| Drag the route with the left button | adjust it, with the **Adjust route** tool |
 | Ctrl + wheel, Ctrl + plus / minus | zoom |
 | Wheel, Shift + wheel | scroll up and down, sideways |
 
@@ -200,17 +213,19 @@ needs times.
 | Ctrl+Z / Ctrl+Y | undo / redo |
 | Ctrl+I, Ctrl+G, Ctrl+K, Ctrl+D | export image, GPX, KMZ, route data |
 | Ctrl+E / Ctrl+Shift+E | Google Earth: this document / several files |
-| F11 | full screen |
+| F1 | this guide |
 | Ctrl+Shift+R / Ctrl+Shift+B | show the right panel / the graph |
 | Delete | delete the selected split time in the table |
 
 ## Settings, updates and privacy
 
-The gear button has the language, the event database, updates and About. FastRoute is available in English, Finnish,
-French, German, Italian, Lithuanian, Norwegian, Russian and Swedish. A new language applies after a restart.
+The gear button has the language and the event database. FastRoute is available in Czech, English, Finnish, French,
+German, Italian, Lithuanian, Norwegian, Russian and Swedish. A new language applies after a restart.
 
-FastRoute looks for a new version at most once a day. An installed copy can update itself. A portable copy opens
-the download page.
+The question mark button has this guide, the list of changes, a link to report a problem, updates and About.
+
+FastRoute looks for a new version every time it starts and shows a window when there is one. **Skip this version** hides
+it until the next one. An installed copy can update itself. A portable copy opens the download page.
 
 What FastRoute sends over the internet:
 

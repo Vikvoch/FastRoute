@@ -7,6 +7,7 @@
 #pragma once
 
 #include <QCursor>
+#include <QElapsedTimer>
 #include <QImage>
 #include <QPoint>
 #include <QRect>
@@ -127,6 +128,7 @@ private:
     void moveMapWithMouse();
     void beginMoveMapWithMouse();
     void endMoveMapWithMouse();
+    void rememberScrollPosition();
     void checkMouseHovering();
     void resetMouseHoverHandle();
     HandlePtr getClosestHandle(const PointD& location, double& distance) const;
@@ -200,6 +202,7 @@ private:
     double zoom_ = 1.0;
     QImage zoomedMapImage_;
     bool movingMapWithMouseNow_ = false;
+    QElapsedTimer lastMovePaint_;
     SessionDrawingMode sessionsToDraw_ = SessionDrawingMode::Selected;
     std::optional<QRect> rubberBand_;  // ZoomIn tool rectangle (panel coordinates)
 };

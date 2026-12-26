@@ -174,6 +174,47 @@ private slots:
         QVERIFY(isEventDocument(c.folder, first) && !isEventDocument(c.folder, "mine.qrt"));
     }
 
+    void replacesFiles() {
+        const CreatedEvent c = createEvent(database_, info(), map_, route_);
+        const QString document = QFileInfo(c.documentFile).fileName(), png = dir_->filePath("scan.png"), jpg = dir_->filePath("scan.JPG");
+        write(png, "png");
+        write(jpg, "jpg");
+        replaceMapFile(c.folder, document, png);
+        QCOMPARE(readEvent(c.folder).mapFile, QStringLiteral("Špičák H21.png"));
+        QCOMPARE(read(c.folder + QStringLiteral("/Špičák H21.png")), QByteArray("png"));
+        QCOMPARE(read(c.mapFile), QByteArray("map"));
+        replaceMapFile(c.folder, document, jpg);  // the name is taken by the first image
+        QCOMPARE(readEvent(c.folder).mapFile, QStringLiteral("Špičák H21.JPG"));
+        QCOMPARE(read(c.mapFile), QByteArray("jpg"));
+        QCOMPARE(read(c.folder + QStringLiteral("/Špičák H21 old.JPG")), QByteArray("map"));
+        write(c.documentFile, "document");
+        QCOMPARE(firstDocument(c.folder), document);
+        QVERIFY_THROWS_EXCEPTION(fr::Exception, replaceMapFile(c.folder, document, dir_->filePath("missing.JPG")));
+        QVERIFY_THROWS_EXCEPTION(fr::Exception, replaceMapFile(c.folder, document, c.documentFile));
+        QCOMPARE(read(c.mapFile), QByteArray("jpg"));
+
+        const EventMap second = addMap(c.folder, document, png);
+        replaceMapFile(c.folder, second.document, jpg);
+        const EventInfo i = readEvent(c.folder);
+        QCOMPARE(i.mapFile, QStringLiteral("Špičák H21.JPG"));
+        QCOMPARE(i.maps[1], (EventMap{second.document, QStringLiteral("Špičák H21 2.JPG")}));
+
+        QVERIFY(QDir(dir_->path()).mkpath("other"));
+        const QString route = dir_->filePath("other/" + QFileInfo(route_).fileName());
+        write(route, "new route");
+        const QDateTime start(QDate(2026, 5, 2), QTime(11, 0));
+        replaceRouteFile(c.folder, route, start, LongLat(16.5, 50.5));
+        const EventInfo r = readEvent(c.folder);
+        QVERIFY(r.routeFile != QFileInfo(c.routeFile).fileName());
+        QCOMPARE(read(c.folder + '/' + r.routeFile), QByteArray("new route"));
+        QVERIFY(QFile::exists(c.routeFile));
+        QCOMPARE(r.startTime, start);
+        const QStringList files = QDir(c.folder).entryList(QDir::Files);
+        replaceRouteFile(c.folder, c.routeFile, start, std::nullopt);  // already there
+        QCOMPARE(readEvent(c.folder).routeFile, QFileInfo(c.routeFile).fileName());
+        QCOMPARE(QDir(c.folder).entryList(QDir::Files), files);
+    }
+
     void createsAnEventWithSeveralMaps() {
         const QString second = dir_->filePath("b.png"), route = dir_->filePath(QStringLiteral("Špičák H21 2.png"));
         write(second, "second");

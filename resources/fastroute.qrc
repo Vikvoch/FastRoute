@@ -16,6 +16,8 @@
     <file alias="icons/svg/circle-time_on.svg">icons/svg/circle-time_on.svg</file>
     <file alias="icons/svg/clock.svg">icons/svg/clock.svg</file>
     <file alias="icons/svg/clock_on.svg">icons/svg/clock_on.svg</file>
+    <file alias="icons/svg/crop.svg">icons/svg/crop.svg</file>
+    <file alias="icons/svg/crop_on.svg">icons/svg/crop_on.svg</file>
     <file alias="icons/svg/cut.svg">icons/svg/cut.svg</file>
     <file alias="icons/svg/cut_on.svg">icons/svg/cut_on.svg</file>
     <file alias="icons/svg/columns.svg">icons/svg/columns.svg</file>
@@ -30,8 +32,6 @@
     <file alias="icons/svg/export_on.svg">icons/svg/export_on.svg</file>
     <file alias="icons/svg/fit.svg">icons/svg/fit.svg</file>
     <file alias="icons/svg/fit_on.svg">icons/svg/fit_on.svg</file>
-    <file alias="icons/svg/fullscreen.svg">icons/svg/fullscreen.svg</file>
-    <file alias="icons/svg/fullscreen_on.svg">icons/svg/fullscreen_on.svg</file>
     <file alias="icons/svg/globe.svg">icons/svg/globe.svg</file>
     <file alias="icons/svg/globe_on.svg">icons/svg/globe_on.svg</file>
     <file alias="icons/svg/gpx.svg">icons/svg/gpx.svg</file>
@@ -42,8 +42,6 @@
     <file alias="icons/svg/histogram_on.svg">icons/svg/histogram_on.svg</file>
     <file alias="icons/svg/image.svg">icons/svg/image.svg</file>
     <file alias="icons/svg/image_on.svg">icons/svg/image_on.svg</file>
-    <file alias="icons/svg/info.svg">icons/svg/info.svg</file>
-    <file alias="icons/svg/info_on.svg">icons/svg/info_on.svg</file>
     <file alias="icons/svg/kmz.svg">icons/svg/kmz.svg</file>
     <file alias="icons/svg/kmz_on.svg">icons/svg/kmz_on.svg</file>
     <file alias="icons/svg/language.svg">icons/svg/language.svg</file>
@@ -98,6 +96,7 @@
     <file alias="cursors/ZoomIn.cur">cursors/ZoomIn.cur</file>
     <file alias="cursors/ZoomOut.cur">cursors/ZoomOut.cur</file>
     <file alias="FastRoute.ico">FastRoute.ico</file>
+    <file alias="translations/cs.json">translations/cs.json</file>
     <file alias="translations/de.json">translations/de.json</file>
     <file alias="translations/fi.json">translations/fi.json</file>
     <file alias="translations/fr.json">translations/fr.json</file>
@@ -106,6 +105,7 @@
     <file alias="translations/no.json">translations/no.json</file>
     <file alias="translations/ru.json">translations/ru.json</file>
     <file alias="translations/sv.json">translations/sv.json</file>
+    <file alias="translations/fastroute_cs.json">translations/fastroute_cs.json</file>
     <file alias="translations/fastroute_de.json">translations/fastroute_de.json</file>
     <file alias="translations/fastroute_fi.json">translations/fastroute_fi.json</file>
     <file alias="translations/fastroute_fr.json">translations/fastroute_fr.json</file>

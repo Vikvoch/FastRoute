@@ -125,25 +125,27 @@ AddEventForm::AddEventForm(const ApplicationSettingsPtr& applicationSettings, QW
     files->setSpacing(6);
     dropLabel_ = new QLabel(tr("Drop the map images and a route file here"), drop);
     dropLabel_->setAlignment(Qt::AlignCenter);
-    files->addWidget(dropLabel_, 0, 0, 1, 3);
+    files->addWidget(dropLabel_, 0, 0, 1, 4);
     mapFile_ = readOnlyEdit("mapFile");
     routeFile_ = readOnlyEdit("routeFile");
-    auto* browseMap = new QPushButton(tr("Browse..."), drop);
-    auto* browseRoute = new QPushButton(tr("Browse..."), drop);
+    browseMap_ = new QPushButton(tr("Browse..."), drop);
+    browseRoute_ = new QPushButton(tr("Browse..."), drop);
     files->addWidget(new QLabel(tr("Map"), drop), 1, 0);
     files->addWidget(mapFile_, 1, 1);
-    files->addWidget(browseMap, 1, 2);
+    browseMap_->setObjectName("browseMap");
+    browseRoute_->setObjectName("browseRoute");
+    files->addWidget(browseMap_, 1, 2);
     files->addWidget(new QLabel(tr("Route"), drop), 2, 0);
     files->addWidget(routeFile_, 2, 1);
-    files->addWidget(browseRoute, 2, 2);
+    files->addWidget(browseRoute_, 2, 2);
     linkMaps_ = new QPushButton(tr("Link maps..."), drop);
     linkMaps_->setObjectName("linkMaps");
     linkMaps_->setAutoDefault(false);
     linkMaps_->hide();
-    files->addWidget(linkMaps_, 1, 2);
+    files->addWidget(linkMaps_, 1, 3);
     mapList_ = new QWidget(drop);
     mapList_->hide();
-    files->addWidget(mapList_, 3, 0, 1, 3);
+    files->addWidget(mapList_, 3, 0, 1, 4);
     layout->addWidget(drop);
 
     // --- Event
@@ -227,6 +229,10 @@ AddEventForm::AddEventForm(const ApplicationSettingsPtr& applicationSettings, QW
     resultStatus_->setMinimumWidth(50);
     resultsUrl_ = edit("resultsUrl");
     resultsUrl_->setPlaceholderText(QStringLiteral("https://"));
+    resultsLink_ = new QLabel(this);
+    resultsLink_->setObjectName("resultsLink");
+    resultsLink_->setTextFormat(Qt::RichText);
+    resultsLink_->setOpenExternalLinks(true);
     const auto row = [this](const std::vector<std::variant<QWidget*, QString>>& items) {
         auto* w = new QWidget(this);
         auto* l = new QHBoxLayout(w);
@@ -265,7 +271,7 @@ AddEventForm::AddEventForm(const ApplicationSettingsPtr& applicationSettings, QW
              withStretch(row({courseLength_, QStringLiteral("km"), courseClimb_, tr("m climb"), courseControls_, tr("controls")})), 3);
     addField(11, 0, tr("Result"),
              row({resultPlace_, tr("of", "place 7 of 31"), resultStarters_, tr("Time"), resultTime_, QStringLiteral("+"), resultLoss_, tr("Status"), resultStatus_}), 3);
-    addField(12, 0, tr("Results link"), resultsUrl_, 3);
+    addField(12, 0, tr("Results link"), row({resultsUrl_, resultsLink_}), 3);
     grid->setColumnStretch(1, 1);
     grid->setColumnStretch(3, 1);
     layout->addLayout(grid);
@@ -276,8 +282,8 @@ AddEventForm::AddEventForm(const ApplicationSettingsPtr& applicationSettings, QW
     databaseFolder_ = readOnlyEdit("databaseFolder");
     databaseFolder_->setText(QDir::toNativeSeparators(applicationSettings_->databaseFolder()));
     auto* browseDatabase = new QPushButton(tr("Browse..."), this);
-    auto* databaseLabel = new QLabel(tr("Database folder"), this);
-    folderRow->addWidget(databaseLabel);
+    databaseLabel_ = new QLabel(tr("Database folder"), this);
+    folderRow->addWidget(databaseLabel_);
     folderRow->addWidget(databaseFolder_, 1);
     folderRow->addWidget(browseDatabase);
     layout->addLayout(folderRow);
@@ -299,11 +305,11 @@ AddEventForm::AddEventForm(const ApplicationSettingsPtr& applicationSettings, QW
     create_->setDefault(true);
     buttons->addButton(tr("Cancel"), QDialogButtonBox::RejectRole);
     layout->addWidget(buttons);
-    for (QPushButton* b : {browseMap, browseRoute, browseDatabase, refresh_}) b->setAutoDefault(false);
-    addOnly_ = {dropLabel_, browseMap, browseRoute, databaseLabel, databaseFolder_, browseDatabase, preview_};
+    for (QPushButton* b : {browseMap_, browseRoute_, browseDatabase, refresh_}) b->setAutoDefault(false);
+    addOnly_ = {dropLabel_, browseMap_, browseRoute_, databaseLabel_, databaseFolder_, browseDatabase, preview_};
 
-    connect(browseMap, &QPushButton::clicked, this, &AddEventForm::browseMap);
-    connect(browseRoute, &QPushButton::clicked, this, &AddEventForm::browseRoute);
+    connect(browseMap_, &QPushButton::clicked, this, &AddEventForm::browseMap);
+    connect(browseRoute_, &QPushButton::clicked, this, &AddEventForm::browseRoute);
     connect(linkMaps_, &QPushButton::clicked, this, &AddEventForm::browseMapsToLink);
     connect(browseDatabase, &QPushButton::clicked, this, [this] {
         if (!chooseDatabaseFolder(applicationSettings_, this)) return;
@@ -312,7 +318,10 @@ AddEventForm::AddEventForm(const ApplicationSettingsPtr& applicationSettings, QW
     });
     connect(buttons, &QDialogButtonBox::accepted, this, &AddEventForm::create);
     connect(buttons, &QDialogButtonBox::rejected, this, &QDialog::reject);
-    connect(date_, &QDateEdit::dateChanged, this, [this] { search(); });
+    connect(date_, &QDateEdit::dateChanged, this, [this] {
+        edited_.insert(date_);
+        search();
+    });
     connect(match_, &QComboBox::activated, this, [this] {
         if (editing()) {
             const oris::Event* selected = selectedEvent();
@@ -346,6 +355,7 @@ AddEventForm::AddEventForm(const ApplicationSettingsPtr& applicationSettings, QW
     for (QLineEdit* e : {resultPlace_, resultStarters_, resultTime_, resultLoss_, resultStatus_})
         connect(e, &QLineEdit::textEdited, this, [this] { edited_.insert(resultPlace_); });
     connect(resultsUrl_, &QLineEdit::textEdited, this, [this] { edited_.insert(resultsUrl_); });
+    connect(resultsUrl_, &QLineEdit::textChanged, this, [this] { updateUi(); });
     connect(category_, &QComboBox::currentTextChanged, this, &AddEventForm::fillCourse);
     connect(category_, &QComboBox::currentTextChanged, this, &AddEventForm::fillResultsUrl);
     connect(refresh_, &QPushButton::clicked, this, &AddEventForm::refresh);
@@ -381,9 +391,13 @@ void AddEventForm::hideAddOnly() {
     create_->setText(tr("Save"));
     for (QWidget* w : addOnly_) w->hide();
     mapFile_->parentWidget()->setStyleSheet(QString());  // no drop area
+    if (changeMap_) browseMap_->show();
+    if (changeRoute_) browseRoute_->show();
     linkMaps_->show();
     showMaps();
     mapFile_->setText(original_.mapFile);
+    for (const database::EventMap& m : original_.maps)
+        if (openDocument_ && !m.mapFile.isEmpty() && m.document.compare(openDocument_(), Qt::CaseInsensitive) == 0) mapFile_->setText(m.mapFile);
     routeFile_->setText(original_.routeFile);
     startTime_ = original_.startTime;
     startPosition_ = original_.startPosition;
@@ -412,6 +426,7 @@ bool AddEventForm::editEvent(const QString& folder) {
     }
     editFolder_ = folder;
     hideAddOnly();
+    showFolder(folder);
     current_.id = original_.orisId;
     current_.parentId = original_.parentOrisId;
     current_.sport = original_.sport;
@@ -459,6 +474,24 @@ bool AddEventForm::editEvent(const QString& folder) {
 void AddEventForm::setOpenDocument(const std::function<QString()>& document, const std::function<void(const QString&)>& openMap) {
     openDocument_ = document;
     openMap_ = openMap;
+}
+
+void AddEventForm::setChangeFiles(const std::function<bool(const QString&)>& changeMap,
+                                  const std::function<bool(const QString&, const importers::ImportResultPtr&)>& changeRoute) {
+    changeMap_ = changeMap;
+    changeRoute_ = changeRoute;
+}
+
+void AddEventForm::showFiles(const QString& mapFile, const QString& routeFile) {
+    if (!mapFile.isEmpty()) mapFile_->setText(mapFile);
+    if (!routeFile.isEmpty()) routeFile_->setText(routeFile);
+}
+
+void AddEventForm::showFolder(const QString& folder) {
+    databaseLabel_->setText(tr("Folder"));
+    databaseFolder_->setText(QDir::toNativeSeparators(folder));
+    databaseLabel_->show();
+    databaseFolder_->show();
 }
 
 void AddEventForm::linkMaps(const QStringList& fileNames) {
@@ -579,17 +612,34 @@ void AddEventForm::addFiles(const std::vector<QString>& fileNames) {
     }
 }
 
+QString AddEventForm::startFolder(const QString& fileName, int fileDialogType) const {
+    if (QFileInfo(fileName).isAbsolute()) return QFileInfo(fileName).absolutePath();
+    const auto& folders = applicationSettings_->initialFolders();
+    const auto it = folders.find(static_cast<ApplicationSettings::FileDialogType>(fileDialogType));
+    return it == folders.end() ? QString() : it->second;
+}
+
 void AddEventForm::browseMap() {
-    const QStringList files = QFileDialog::getOpenFileNames(this, tr("Map image"), QFileInfo(mapSource_).absolutePath(), io::mapImageFileDialogFilter());
-    if (!files.isEmpty()) setMapFiles(files);
+    const auto type = ApplicationSettings::FileDialogType::ImportMapImage;
+    const QString folder = startFolder(mapSource_, static_cast<int>(type)), filter = io::mapImageFileDialogFilter();
+    QStringList files;
+    if (editing() || describing()) files << QFileDialog::getOpenFileName(this, tr("Map image"), folder, filter);
+    else files = QFileDialog::getOpenFileNames(this, tr("Map image"), folder, filter);
+    files.removeAll(QString());
+    if (files.isEmpty()) return;
+    applicationSettings_->initialFolders()[type] = QFileInfo(files.first()).absolutePath();
+    setMapFiles(files);
 }
 
 void AddEventForm::browseRoute() {
     QStringList filters;
     for (const auto& format : importers::SupportedImportFormatManager::getSupportedRouteFileFormats()) filters << format->fileFilter();
-    const QString f = QFileDialog::getOpenFileName(this, tr("Route"), QFileInfo(routeSource_.isEmpty() ? mapSource_ : routeSource_).absolutePath(),
+    const auto type = ApplicationSettings::FileDialogType::ImportRoute;
+    const QString f = QFileDialog::getOpenFileName(this, tr("Route"), startFolder(routeSource_.isEmpty() ? mapSource_ : routeSource_, static_cast<int>(type)),
                                                    winFormsFilterToQtFilters(filters.join(QLatin1Char('|'))).join(QStringLiteral(";;")));
-    if (!f.isEmpty()) setRouteFile(f);
+    if (f.isEmpty()) return;
+    applicationSettings_->initialFolders()[type] = QFileInfo(f).absolutePath();
+    setRouteFile(f);
 }
 
 void AddEventForm::setMapFiles(QStringList fileNames) {
@@ -600,6 +650,7 @@ void AddEventForm::setMapFiles(QStringList fileNames) {
         return byName.compare(QFileInfo(a).completeBaseName(), QFileInfo(b).completeBaseName()) < 0;
     });
     mapSource_ = fileNames.takeFirst();
+    mapChosen_ = true;
     moreMaps_ = fileNames;
     QString text = QDir::toNativeSeparators(mapSource_);
     if (!moreMaps_.isEmpty()) text = QFileInfo(mapSource_).fileName();
@@ -866,6 +917,10 @@ void AddEventForm::updateUi() {
     orisLink_->setToolTip(url);
     orisLink_->setVisible(!url.isEmpty());
     refresh_->setVisible(selectedEvent() != nullptr);
+    const QUrl results(i.resultsUrl, QUrl::StrictMode);
+    const bool linked = results.isValid() && results.scheme().startsWith(QLatin1String("http"));
+    resultsLink_->setText(linked ? QStringLiteral("<a href=\"%1\">%2</a>").arg(results.toString(QUrl::FullyEncoded).toHtmlEscaped(), tr("Open").toHtmlEscaped()) : QString());
+    resultsLink_->setVisible(linked);
     if (editing() || describing()) {
         status_->setText(message_);
         create_->setEnabled(true);
@@ -890,11 +945,46 @@ void AddEventForm::updateUi() {
                         !databaseFolder.isEmpty());
 }
 
+bool AddEventForm::hasDetails() const {
+    const database::EventInfo i = info();
+    for (const QString& s : {i.orisId, i.name, i.location, i.level, i.discipline, i.organiser, i.region, i.resultsUrl})
+        if (!s.isEmpty()) return true;
+    // These have a value from the start: the map's file name and the start of the route.
+    if ((edited_.contains(mapName_) && !i.mapName.isEmpty()) || (edited_.contains(category_) && !i.category.isEmpty()) || edited_.contains(date_)) return true;
+    return i.training || i.night || i.sport != database::EventInfo().sport || !i.course.isEmpty() || !i.result.isEmpty() || i.mapScale || i.contourInterval ||
+           !mapsToLink_.isEmpty();
+}
+
+bool AddEventForm::changeFiles() {
+    if (changeMap_ && mapChosen_) {
+        if (!changeMap_(mapSource_)) return false;
+        mapChosen_ = false;
+        original_.mapFile = QFileInfo(mapSource_).fileName();
+    }
+    if (changeRoute_ && importedRoute_) {
+        if (!changeRoute_(routeSource_, importedRoute_)) return false;
+        importedRoute_.reset();
+        original_.routeFile = QFileInfo(routeSource_).fileName();
+    }
+    return true;
+}
+
 void AddEventForm::saveChanges() {
+    if (!changeFiles()) return;
+    if (describing() && !editing() && !hasDetails()) {
+        accept();
+        return;
+    }
     try {
         if (editing()) {
+            // The files have been changed above, and the maps may have been in another window.
+            const database::EventInfo saved = database::readEvent(editFolder_);
             database::EventInfo edited = info();
-            edited.maps = database::readEvent(editFolder_).maps;  // may have been changed in another window
+            edited.maps = saved.maps;
+            edited.mapFile = saved.mapFile;
+            edited.routeFile = saved.routeFile;
+            edited.startTime = saved.startTime;
+            edited.startPosition = saved.startPosition;
             database::saveEvent(editFolder_, edited);
         } else {
             const QString folder = describedFolder_();

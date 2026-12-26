@@ -35,6 +35,14 @@ public:
 
     const MapPtr& map() const { return map_; }
     void setMap(const MapPtr& v);  // raises mapChanged
+    // FastRoute: whether the adjustment of the routes can be kept on this map, i.e. it has the same shape as the current one.
+    bool fitsAdjustment(const Map& map) const;
+    // FastRoute: another image of the map. The routes keep their adjustment (scaled) if it fits, otherwise they start
+    // over from `transformation` (of a georeferenced map; may be null).
+    void replaceMap(const MapPtr& map, const TransformationPtr& transformation);
+    // FastRoute: another route in place of the session's, placed on the map like the old one was if it is in the same
+    // area. Returns the new session, which has the settings and the person of the old one.
+    SessionPtr replaceRoute(const SessionPtr& session, const RoutePtr& route, const LapCollectionPtr& laps);
     const DocumentSettingsPtr& settings() const { return settings_; }
     // Also gives every session a copy of the default session settings (like the original).
     void setSettings(const DocumentSettingsPtr& v);

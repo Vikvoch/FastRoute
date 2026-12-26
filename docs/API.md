@@ -199,7 +199,7 @@ Requests time out after 15 seconds. If ORIS cannot be reached, the event can be 
 
 ## Updates
 
-FastRoute reads the latest release of `Vikvoch/FastRoute` from the GitHub API, at most once a day (`checkForUpdates` in
+FastRoute reads the latest release of `Vikvoch/FastRoute` from the GitHub API at every start (`checkForUpdates` in
 `settings.json`) or on request.
 
 - The tag `vX.Y.Z` is the version, and the release notes are shown in the update window.

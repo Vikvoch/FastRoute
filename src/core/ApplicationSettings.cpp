@@ -308,7 +308,6 @@ QJsonObject ApplicationSettings::toJson() const {
     o["recentPersons"] = persons;
     o["dontRemindAboutVersions"] = json::fromStringList(dontRemindAboutVersions_);
     o["checkForUpdates"] = checkForUpdates_;
-    o["lastUpdateCheck"] = lastUpdateCheck_;
     o["databaseFolder"] = databaseFolder_;
     o["orisRegistration"] = orisRegistration_;
     o["databaseUrl"] = databaseUrl_;
@@ -358,7 +357,6 @@ ApplicationSettingsPtr ApplicationSettings::fromJson(const QJsonObject& o) {
     }
     s->dontRemindAboutVersions_ = json::toStringList(o.value("dontRemindAboutVersions"));
     s->checkForUpdates_ = json::toBool(o, "checkForUpdates", true);
-    s->lastUpdateCheck_ = json::toString(o, "lastUpdateCheck", QString());
     s->databaseFolder_ = json::toString(o, "databaseFolder", json::toString(o, "diaryFolder", QString()));  // former name
     s->orisRegistration_ = json::toString(o, "orisRegistration", QString());
     s->databaseUrl_ = json::toString(o, "databaseUrl", QString());

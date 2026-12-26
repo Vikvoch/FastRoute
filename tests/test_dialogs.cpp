@@ -23,6 +23,7 @@
 
 #include <QCoreApplication>
 #include <QDir>
+#include <QLabel>
 #include <QSignalSpy>
 #include <QTest>
 #include <QToolBar>
@@ -91,12 +92,14 @@ private slots:
     void aboutBox() {
         AboutBox dialog;
         QCOMPARE(AboutBox::formattedVersion(), QStringLiteral("1.2.3"));
+        QVERIFY(dialog.findChild<QLabel*>("author")->text().contains("https://github.com/Vikvoch\""));
+        QVERIFY(dialog.findChild<QLabel*>("repository")->text().contains("https://github.com/Vikvoch/FastRoute\""));
         grab(&dialog, QStringLiteral("AboutBox"));
     }
 
     void selectUICultureForm() {
         SelectUICultureForm dialog;
-        QCOMPARE(SelectUICultureForm::availableCultures().size(), 9);
+        QCOMPARE(SelectUICultureForm::availableCultures().size(), 10);
         dialog.setUiCulture(QStringLiteral("sv-SE"));
         QCOMPARE(dialog.uiCulture(), QStringLiteral("sv"));
         dialog.setUiCulture(QStringLiteral("nb-NO"));

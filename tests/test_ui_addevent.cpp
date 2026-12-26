@@ -20,18 +20,24 @@
 
 #include <functional>
 
+#include "core/AdjustedRoute.h"
+#include "core/AdjustedRouteSegment.h"
+#include "core/AdjustedWaypoint.h"
 #include "core/ApplicationSettings.h"
 #include "core/Document.h"
+#include "core/Handle.h"
 #include "core/Map.h"
 #include "core/Route.h"
 #include "core/RouteSegment.h"
 #include "core/Session.h"
+#include "core/SessionCollection.h"
+#include "core/Waypoint.h"
 #include "newformats_samples.h"
 #include "ui/MainWindow.h"
+#include "ui/dialogs/ImageManipulator.h"
 #include "ui/Theme.h"
 #include "ui/dialogs/AddEventForm.h"
 #include "ui/dialogs/CreateNewForm.h"
-#include "ui/dialogs/EventInfoForm.h"
 #include "ui/widgets/Canvas.h"
 
 #ifdef Q_OS_WIN
@@ -368,8 +374,7 @@ private slots:
 
     void editsTheEvent() {
         auto* edit = window_->findChild<QAction*>("editEvent");
-        auto* info = window_->findChild<QAction*>("eventInfo");
-        QVERIFY(!edit->isVisible() && !info->isVisible());
+        QVERIFY(!edit->isVisible());
         addEvent([this](AddEventForm* form) {
             drop(form, {map_, route_});
             QTRY_COMPARE(field<QLineEdit>(form, "place")->text(), QStringLiteral("Jinolice"));
@@ -379,28 +384,14 @@ private slots:
             QVERIFY(field<QLabel>(form, "orisLink")->text().contains("https://oris.ceskyorientak.cz/Zavod?id=1\">ORIS 1<"));
             field<QPushButton>(form, "create")->click();
         });
-        QVERIFY(edit->isVisible() && info->isVisible());
+        QVERIFY(edit->isVisible());
         QTest::qWait(300);
-        for (const QAction* action : {edit, info}) {
-            const auto buttons = action->associatedObjects();
-            QVERIFY(std::any_of(buttons.begin(), buttons.end(), [](QObject* o) {
-                auto* b = qobject_cast<QToolButton*>(o);
-                return b && b->isVisible() && !b->visibleRegion().isEmpty();
-            }));
-        }
+        const auto buttons = edit->associatedObjects();
+        QVERIFY(std::any_of(buttons.begin(), buttons.end(), [](QObject* o) {
+            auto* b = qobject_cast<QToolButton*>(o);
+            return b && b->isVisible() && !b->visibleRegion().isEmpty();
+        }));
         window_->grab().save(QDir::temp().filePath("fastroute_editevent_main.png"));
-
-        bool shown = false;
-        QTimer::singleShot(0, this, [&] {
-            QTRY_VERIFY(qobject_cast<EventInfoForm*>(QApplication::activeModalWidget()));
-            auto* form = qobject_cast<EventInfoForm*>(QApplication::activeModalWidget());
-            shown = field<QLabel>(form, "mapFile")->text() == "Les H21.png" && field<QLabel>(form, "routeFile")->text() == "run.gpx" &&
-                    field<QLabel>(form, "location")->text() == "Jinolice" && field<QLabel>(form, "orisLink")->text().contains("Zavod?id=1\"");
-            form->grab().save(QDir::temp().filePath("fastroute_eventinfo.png"));
-            form->reject();
-        });
-        info->trigger();
-        QVERIFY(shown);
 
         const QString json = database_ + QStringLiteral("/2026_05_02 OŽ Jinolice/event.json");
         const auto read = [&json] {
@@ -425,6 +416,10 @@ private slots:
             edit->trigger();
         };
         editing([&](AddEventForm* form) {
+            QCOMPARE(field<QLineEdit>(form, "mapFile")->text(), QStringLiteral("Les H21.png"));
+            QCOMPARE(field<QLineEdit>(form, "routeFile")->text(), QStringLiteral("run.gpx"));
+            QCOMPARE(field<QLineEdit>(form, "databaseFolder")->text(), QDir::toNativeSeparators(QFileInfo(json).absolutePath()));
+            QVERIFY(field<QLineEdit>(form, "databaseFolder")->isVisible() && field<QPushButton>(form, "browseMap")->isVisible());
             QTRY_COMPARE(field<QComboBox>(form, "match")->count(), 3);
             QTRY_COMPARE(field<QLineEdit>(form, "region")->text(), QStringLiteral("Region 1"));
             QCOMPARE(field<QComboBox>(form, "match")->currentIndex(), 0);
@@ -459,6 +454,224 @@ private slots:
         QCOMPARE(read(), o);
     }
 
+    void changesMapAndRouteFiles() {
+        addEvent([this](AddEventForm* form) {
+            drop(form, {map_, route_});
+            QTRY_COMPARE(field<QLineEdit>(form, "place")->text(), QStringLiteral("Jinolice"));
+            QTRY_COMPARE(field<QLineEdit>(form, "mapScale")->text(), QStringLiteral("10000"));
+            field<QPushButton>(form, "create")->click();
+        });
+        const QString folder = database_ + QStringLiteral("/2026_05_02 OŽ Jinolice/");
+        // Chooses the file in Edit event and saves, answering the question if one is expected. Returns the files of the event.
+        const auto change = [&](const char* button, const QString& fileName, std::optional<QMessageBox::StandardButton> answer) {
+            QTimer::singleShot(0, this, [&] {
+                QTRY_VERIFY(qobject_cast<AddEventForm*>(QApplication::activeModalWidget()));
+                auto* form = qobject_cast<AddEventForm*>(QApplication::activeModalWidget());
+                QTimer::singleShot(0, this, [&] {
+                    QTRY_VERIFY(qobject_cast<QFileDialog*>(QApplication::activeModalWidget()));
+                    auto* dialog = qobject_cast<QFileDialog*>(QApplication::activeModalWidget());
+                    dialog->setDirectory(QFileInfo(fileName).absolutePath());
+                    dialog->findChild<QLineEdit*>("fileNameEdit")->setText(QFileInfo(fileName).fileName());
+                    QMetaObject::invokeMethod(dialog, "accept");
+                });
+                field<QPushButton>(form, button)->click();
+                form->grab().save(QDir::temp().filePath("fastroute_editevent_files.png"));
+                if (answer)
+                    QTimer::singleShot(0, this, [&] {
+                        QTRY_VERIFY(qobject_cast<QMessageBox*>(QApplication::activeModalWidget()));
+                        qobject_cast<QMessageBox*>(QApplication::activeModalWidget())->button(*answer)->click();
+                    });
+                field<QPushButton>(form, "create")->click();
+                QCOMPARE(form->isVisible(), answer == QMessageBox::No);  // refused: the window stays open
+                if (form->isVisible()) form->reject();
+            });
+            window_->findChild<QAction*>("editEvent")->trigger();
+            const database::EventInfo event = database::readEvent(folder);
+            return QStringList{event.mapFile, event.routeFile};
+        };
+        const DocumentPtr doc = window_->canvas()->document();
+        const auto session = [&] { return (*doc->sessions())[0]; };
+        const auto start = [&] { return session()->adjustedRoute()->segments()[0]->waypoints()[0]->location(); };
+        const auto addHandle = [&] {
+            const auto h = std::make_shared<Handle>(ParameterizedLocation(0, 0), PointD(100, 50), session()->initialTransformationMatrix(), nullptr);
+            session()->addHandle(h);
+            session()->updateHandle(h);
+        };
+        addHandle();
+        QCOMPARE(start().x, 100.0);
+
+        // The same map, twice as large: the adjustment stays.
+        const QString large = dir_->filePath("large.png"), wide = dir_->filePath("wide.png");
+        QImage image(800, 600, QImage::Format_RGB32);
+        image.fill(Qt::yellow);
+        QVERIFY(image.save(large));
+        QVERIFY(image.scaled(900, 300).save(wide));
+        QCOMPARE(change("browseMap", large, std::nullopt), QStringList({"Les H21.png", "run.gpx"}));
+        QCOMPARE(doc->map()->image().size(), QSize(800, 600));
+        QCOMPARE(QImage(folder + "Les H21.png").size(), QSize(800, 600));
+        QCOMPARE(QImage(folder + "Les H21 old.png").size(), QSize(400, 300));
+        QVERIFY(std::abs(start().x - 200.0) < 1e-6 && std::abs(start().y - 100.0) < 1e-6);
+
+        // Another shape: only after a question.
+        change("browseMap", wide, QMessageBox::No);
+        QCOMPARE(doc->map()->image().size(), QSize(800, 600));
+        QCOMPARE(session()->handles().size(), size_t(1));
+        change("browseMap", wide, QMessageBox::Yes);
+        QCOMPARE(doc->map()->image().size(), QSize(900, 300));
+        QVERIFY(session()->handles().empty());
+
+        // The new route is where the old one was.
+        addHandle();
+        const QString later = dir_->filePath("later.gpx");
+        QFile f(later);
+        QVERIFY(f.open(QIODevice::WriteOnly));
+        f.write(gpx().replace("T08:", "T09:"));
+        f.close();
+        QCOMPARE(change("browseRoute", later, QMessageBox::Yes), QStringList({"Les H21.png", "later.gpx"}));
+        QVERIFY(QFile::exists(folder + "later.gpx") && QFile::exists(folder + "run.gpx"));
+        QCOMPARE(session()->route()->firstWaypoint()->time().toQDateTime().toUTC().time(), QTime(9, 30));
+        QCOMPARE(window_->canvas()->currentSession(), session());
+        QVERIFY(std::abs(start().x - 100.0) < 1e-6 && std::abs(start().y - 50.0) < 1e-6);
+        QVERIFY(window_->documentChanged());
+        saveAction()->trigger();
+        const DocumentPtr saved = Document::open(folder + "Les H21.qrt");
+        QVERIFY(saved);
+        QCOMPARE(saved->map()->image().size(), QSize(900, 300));
+    }
+
+    // The map of the open document is turned and scaled; the route and its handles stay on the same features.
+    void manipulatesTheOpenMap() {
+        QAction* action = window_->findChild<QAction*>("manipulateMap");
+        QVERIFY(!action->isVisible());
+        addEvent([this](AddEventForm* form) {
+            drop(form, {map_, route_});
+            QTRY_COMPARE(field<QLineEdit>(form, "place")->text(), QStringLiteral("Jinolice"));
+            QTRY_COMPARE(field<QLineEdit>(form, "mapScale")->text(), QStringLiteral("10000"));
+            field<QPushButton>(form, "create")->click();
+        });
+        QVERIFY(action->isVisible());
+        const DocumentPtr doc = window_->canvas()->document();
+        const SessionPtr session = (*doc->sessions())[0];
+        const RoutePtr route = session->route();
+        for (const auto& [pl, at] : {std::pair(route->firstPL(), PointD(100, 50)), std::pair(route->lastPL(), PointD(300, 200))}) {
+            const auto h = std::make_shared<Handle>(pl, at, session->initialTransformationMatrix(), nullptr);
+            session->addHandle(h);
+            session->updateHandle(h);
+        }
+        const auto locations = [](const SessionPtr& s) {
+            std::vector<PointD> list;
+            for (const auto& segment : s->adjustedRoute()->segments())
+                for (const auto& w : segment->waypoints()) list.push_back(w->location());
+            return list;
+        };
+        const auto same = [](const std::vector<PointD>& a, const std::vector<PointD>& b) {
+            if (a.size() != b.size()) return false;
+            for (size_t i = 0; i < a.size(); i++)
+                if (std::abs(a[i].x - b[i].x) > 1e-6 || std::abs(a[i].y - b[i].y) > 1e-6) return false;
+            return true;
+        };
+        const std::vector<PointD> before = locations(session);
+        std::vector<PointD> turned;  // clockwise, at half the size
+        for (const PointD& p : before) turned.push_back(PointD((300 - p.y) / 2, p.x / 2));
+        const auto manipulate = [&](const std::function<void(ImageManipulator*)>& steps) {
+            QTimer::singleShot(0, this, [&] {
+                QTRY_VERIFY(qobject_cast<ImageManipulator*>(QApplication::activeModalWidget()));
+                steps(qobject_cast<ImageManipulator*>(QApplication::activeModalWidget()));
+            });
+            action->trigger();
+        };
+        const MapPtr original = doc->map();
+        manipulate([](ImageManipulator* m) { m->accept(); });
+        manipulate([](ImageManipulator* m) {
+            m->rotateClockwise();
+            m->reject();
+        });
+        QCOMPARE(doc->map(), original);
+
+        manipulate([](ImageManipulator* m) {
+            m->rotateClockwise();
+            m->changeScale(0.5);
+            m->accept();
+        });
+        QCOMPARE(doc->map()->image().size(), QSize(150, 200));
+        QVERIFY(same(locations(session), turned));
+        QVERIFY(window_->documentChanged());
+        QTest::qWait(50);
+        window_->grab().save(QDir::temp().filePath("fastroute_manipulated.png"));
+
+        const auto shortcut = [this](Qt::Key key) -> QAction* {
+            for (QAction* x : window_->actions())
+                if (x->shortcut() == QKeySequence(Qt::CTRL | key)) return x;
+            return nullptr;
+        };
+        QAction* undo = shortcut(Qt::Key_Z);
+        QAction* redo = shortcut(Qt::Key_Y);
+        QVERIFY(undo && redo);
+        undo->trigger();
+        QCOMPARE(doc->map(), original);
+        QVERIFY(same(locations(session), before));
+        redo->trigger();
+        QVERIFY(same(locations(session), turned));
+
+        // Moving a handle to where it is computes the matrices again.
+        for (const auto& h : session->handles()) session->updateHandle(h);
+        QVERIFY(same(locations(session), turned));
+
+        saveAction()->trigger();
+        const DocumentPtr saved = Document::open(database_ + QStringLiteral("/2026_05_02 OŽ Jinolice/Les H21.qrt"));
+        QVERIFY(saved);
+        QCOMPARE(saved->map()->image().size(), QSize(150, 200));
+        QVERIFY(same(locations((*saved->sessions())[0]), turned));
+    }
+
+    // New: one file dialog for both files, and the first Save starts next to the map.
+    void newDocumentFromFilesChosenTogether() {
+        using Type = ApplicationSettings::FileDialogType;
+        const QString other = dir_->filePath("other"), races = dir_->filePath("races");
+        QVERIFY(QDir().mkpath(other) && QDir().mkpath(races));
+        const QString map = races + "/Les H21.png", route = races + "/run.gpx";
+        QVERIFY(QFile::copy(map_, map) && QFile::copy(route_, route));
+        const auto native = [](const QString& f) { return QDir::toNativeSeparators(f); };
+        for (const char* button : {"browseMap", "browseRoute"}) {
+            settings_->initialFolders()[Type::SaveDocument] = other;
+            settings_->initialFolders()[Type::ImportMapImage] = other;
+            settings_->initialFolders()[Type::ImportRoute] = other;
+            QTimer::singleShot(0, this, [&] {
+                QTRY_VERIFY(qobject_cast<CreateNewForm*>(QApplication::activeModalWidget()));
+                auto* form = qobject_cast<CreateNewForm*>(QApplication::activeModalWidget());
+                QTimer::singleShot(0, this, [&] {
+                    QTRY_VERIFY(qobject_cast<QFileDialog*>(QApplication::activeModalWidget()));
+                    auto* dialog = qobject_cast<QFileDialog*>(QApplication::activeModalWidget());
+                    dialog->setDirectory(races);
+                    dialog->findChild<QLineEdit*>("fileNameEdit")->setText("\"run.gpx\" \"Les H21.png\"");
+                    QMetaObject::invokeMethod(dialog, "accept");
+                });
+                field<QPushButton>(form, button)->click();
+                form->grab().save(QDir::temp().filePath("fastroute_newdocument.png"));
+                const bool chosen = form->mapImageFileName() == native(map) && form->routeFileName() == native(route);
+                if (!chosen || !form->importFiles()) form->reject();
+                QVERIFY(chosen);
+            });
+            for (QAction* a : window_->actions())
+                if (a->shortcut() == QKeySequence(Qt::CTRL | Qt::Key_N)) a->trigger();
+            QVERIFY(window_->canvas()->document());
+            QCOMPARE(QDir(settings_->initialFolders()[Type::ImportMapImage]), QDir(races));
+            QCOMPARE(QDir(settings_->initialFolders()[Type::ImportRoute]), QDir(races));
+
+            QString folder;
+            QTimer::singleShot(0, this, [&] {
+                QTRY_VERIFY(qobject_cast<QFileDialog*>(QApplication::activeModalWidget()));
+                auto* dialog = qobject_cast<QFileDialog*>(QApplication::activeModalWidget());
+                folder = dialog->directory().absolutePath();
+                QMetaObject::invokeMethod(dialog, "accept");  // with the proposed name
+            });
+            saveAction()->trigger();
+            QCOMPARE(QDir(folder), QDir(races));
+            QVERIFY(QFile::exists(races + "/Les H21.qrt"));
+            QVERIFY(QFile::remove(races + "/Les H21.qrt"));
+        }
+    }
+
     // A file made with New has no event: Edit creates event.json next to the .qrt, saving that first.
     void addsAnEventToAnOpenFile() {
         const auto action = [this](const char* name) { return window_->findChild<QAction*>(QLatin1String(name)); };
@@ -479,19 +692,33 @@ private slots:
         for (QAction* a : window_->actions())
             if (a->shortcut() == QKeySequence(Qt::CTRL | Qt::Key_N)) a->trigger();
         QVERIFY(window_->canvas()->document());
-        QVERIFY(action("editEvent")->isVisible() && action("eventInfo")->isVisible());
+        QVERIFY(action("editEvent")->isVisible());
 
-        const auto infoShows = [&](const QString& location) {
-            bool ok = false;
-            whenOpen(static_cast<EventInfoForm*>(nullptr), [&ok, location](EventInfoForm* form) {
-                ok = field<QLabel>(form, "mapFile")->text() == "Les H21.png" && field<QLabel>(form, "routeFile")->text() == "run.gpx" &&
-                     field<QLabel>(form, "location")->text() == location;
-                form->reject();
+        // Without details only the files change: nothing is written, and no place to save the document is asked for.
+        const QString other = dir_->filePath("other/Les H21.png");
+        QVERIFY(QDir().mkpath(QFileInfo(other).absolutePath()));
+        QVERIFY(QImage(map_).scaled(800, 600).save(other));
+        bool saved = false;
+        whenOpen(static_cast<AddEventForm*>(nullptr), [&](AddEventForm* form) {
+            QTRY_COMPARE(field<QLineEdit>(form, "place")->text(), QStringLiteral("Jinolice"));
+            auto* match = field<QComboBox>(form, "match");
+            match->setCurrentIndex(match->count() - 1);
+            emit match->activated(match->count() - 1);
+            QVERIFY(field<QLineEdit>(form, "place")->text().isEmpty());
+            whenOpen(static_cast<QFileDialog*>(nullptr), [&](QFileDialog* dialog) {
+                dialog->setDirectory(QFileInfo(other).absolutePath());
+                dialog->findChild<QLineEdit*>("fileNameEdit")->setText(QFileInfo(other).fileName());
+                QMetaObject::invokeMethod(dialog, "accept");
             });
-            action("eventInfo")->trigger();
-            return ok;
-        };
-        QVERIFY(infoShows(QStringLiteral("\u2013")));
+            field<QPushButton>(form, "browseMap")->click();
+            field<QPushButton>(form, "create")->click();
+            saved = !form->isVisible();
+        });
+        action("editEvent")->trigger();
+        QVERIFY(saved);
+        QCOMPARE(window_->canvas()->document()->map()->image().size(), QSize(800, 600));
+        QVERIFY(window_->canvas()->document()->fileName().isNull());
+        QVERIFY(!QFile::exists(dir_->filePath("other/event.json")) && !QFile::exists(dir_->filePath("event.json")));
 
         const QString folder = dir_->filePath("mine");
         QVERIFY(QDir().mkpath(folder));
@@ -527,7 +754,6 @@ private slots:
         QCOMPARE(o["orisId"].toString(), QStringLiteral("1"));
         QCOMPARE(o["location"].toString(), QStringLiteral("Jinolice"));
         QCOMPARE(o["date"].toString(), QStringLiteral("2026-05-02"));
-        QVERIFY(infoShows("Jinolice"));
         QVERIFY(QDir(database_).isEmpty());
     }
 
@@ -596,13 +822,14 @@ private slots:
         for (const QString& r : server_.requests) QVERIFY(!r.contains("ABC0001"));
         bool shown = false;
         QTimer::singleShot(0, this, [&] {
-            QTRY_VERIFY(qobject_cast<EventInfoForm*>(QApplication::activeModalWidget()));
-            auto* form = qobject_cast<EventInfoForm*>(QApplication::activeModalWidget());
-            shown = field<QLabel>(form, "result")->text() == "3 of 1, 51:07, +4:01" && field<QLabel>(form, "course")->text().contains("17 controls");
-            form->grab().save(QDir::temp().filePath("fastroute_eventinfo_v2.png"));
+            QTRY_VERIFY(qobject_cast<AddEventForm*>(QApplication::activeModalWidget()));
+            auto* form = qobject_cast<AddEventForm*>(QApplication::activeModalWidget());
+            auto* results = field<QLabel>(form, "resultsLink");
+            shown = results->isVisible() && results->text().contains("href=\"http://example.org/r\"") && text(form, "resultTime") == "51:07" &&
+                    text(form, "courseControls") == "17";
             form->reject();
         });
-        window_->findChild<QAction*>("eventInfo")->trigger();
+        window_->findChild<QAction*>("editEvent")->trigger();
         QVERIFY(shown);
     }
 

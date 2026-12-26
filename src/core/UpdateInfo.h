@@ -15,6 +15,7 @@
 
 namespace fr::update {
 
+inline constexpr const char* kRepositoryUrl = "https://github.com/Vikvoch/FastRoute";
 // GitHub REST API: the latest published (non-draft, non-prerelease) release.
 inline constexpr const char* kLatestReleaseUrl = "https://api.github.com/repos/Vikvoch/FastRoute/releases/latest";
 // Asset name endings of this platform's installer (empty if there is none for this platform).

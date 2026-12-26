@@ -49,11 +49,11 @@ int main(int argc, char* argv[]) {
     else
         window.show();
 
-    // Look for a newer version (at most once a day, in the background).
-    window.checkForUpdatesAtStartup();
-
     QStringList args = QApplication::arguments();
     args.removeFirst();
+    // Look for a newer version in the background, but not in a window another FastRoute opened for a map.
+    if (args.isEmpty() || !args.first().startsWith(QLatin1Char('/'))) window.checkForUpdatesAtStartup();
+
     if (!args.isEmpty()) QTimer::singleShot(0, &window, [&window, args] { window.handleCommandLine(args); });
 
     return QApplication::exec();

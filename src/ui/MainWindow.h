@@ -9,6 +9,7 @@
 
 #include "core/EventDatabase.h"
 #include "core/exporters/DatabaseExporter.h"
+#include "core/importers/ImportersFwd.h"
 #include "core/Foundation.h"
 #include "core/Fwd.h"
 #include "ui/widgets/Canvas.h"
@@ -63,7 +64,7 @@ public:
     // "/openingoogleearth <file>" is handled too (args without the program name).
     void handleCommandLine(const QStringList& args);
     bool openDocumentWithFileName(const QString& fileName, bool querySaveDocument);
-    // FastRoute: background check for a newer version (at most once a day, if enabled in the settings).
+    // FastRoute: background check for a newer version (at every start, if enabled in the settings).
     void checkForUpdatesAtStartup();
 
     // For tests.
@@ -109,8 +110,16 @@ private:
     QString eventFolder() const;
     // FastRoute: what is known about the open document's event without an event.json.
     database::EventInfo documentEventInfo() const;
-    void editEvent();
-    void showEventInfo();
+    // Also changes the map or the route file of the document. False if cancelled.
+    bool editEvent();
+    // FastRoute: lets the user choose another map image or route file for the open document and its event.
+    // False if the file cannot be read or the user does not want to adjust the route again.
+    bool changeMapFile(const QString& fileName);
+    bool changeRouteFile(const QString& fileName, const importers::ImportResultPtr& result);
+    // FastRoute: rotates, crops or scales the map of the open document; the routes move along.
+    void manipulateMap();
+    bool confirmNewAdjustment();
+    void showChangedDocument();
     void uploadEvent();
     // The maps of an event with a map exchange are each open in their own FastRoute. `fileName` is the map's document;
     // openEventMap() creates it from the image and the recorded route if it is not saved yet.
@@ -182,7 +191,6 @@ private:
     void beginWork();
     void endWork();
     QString getLapsInfoAsText() const;
-    void toggleFullScreen(bool visible);
     void toggleRightPanel(bool visible);
     void toggleBottomPanel(bool visible);
     void updateColorRangeInterval(WaypointAttribute attribute, double minValue, double maxValue, bool setSlidersToMinAndMax);
@@ -328,10 +336,8 @@ private:
     QAction* tstSeparator4_ = nullptr;
     QAction* toolStripOpenInGoogleEarth_ = nullptr;
     QAction* tstToolsSeparator_ = nullptr;
-    QAction* toolStripFullScreen_ = nullptr;
     QAction* toolStripRightPanelVisible_ = nullptr;
     QAction* toolStripBottomPanelVisible_ = nullptr;
-    QAction* toolStripHelp_ = nullptr;
 
     QMenu* menuFile_ = nullptr;
     QMenu* menuFileExport_ = nullptr;
@@ -343,8 +349,8 @@ private:
     QAction* menuFileNew_ = nullptr;
     QAction* menuFileAddEvent_ = nullptr;  // FastRoute
     QAction* editEvent_ = nullptr;         // FastRoute
-    QAction* eventInfo_ = nullptr;        // FastRoute
     QAction* uploadEvent_ = nullptr;      // FastRoute
+    QAction* manipulateMap_ = nullptr;
     QAction* menuFileOpen_ = nullptr;
     QAction* menuFileSave_ = nullptr;
     QAction* menuFileSaveAs_ = nullptr;
@@ -360,7 +366,6 @@ private:
     QAction* menuEditRedo_ = nullptr;
     QAction* menuEditSeparator1_ = nullptr;
     QAction* menuEditChangeStartTime_ = nullptr;
-    QAction* menuViewFullScreen_ = nullptr;
     QAction* menuViewRightPanelVisible_ = nullptr;
     QAction* menuViewBottomPanelVisible_ = nullptr;
     QAction* menuToolsOpenInGoogleEarth_ = nullptr;
@@ -368,8 +373,11 @@ private:
     QAction* menuSettingsLanguage_ = nullptr;
     QAction* menuSettingsDatabase_ = nullptr;  // FastRoute
     QAction* menuHelpHelp_ = nullptr;
+    QAction* menuHelpWhatsNew_ = nullptr;       // FastRoute
+    QAction* menuHelpReportProblem_ = nullptr;  // FastRoute
     QAction* menuHelpAbout_ = nullptr;
     QAction* menuHelpCheckForUpdates_ = nullptr;  // FastRoute
+    QToolButton* helpButton_ = nullptr;
     UpdateChecker* updateChecker_ = nullptr;
     std::vector<QAction*> recentDocumentActions_;
 
@@ -380,6 +388,7 @@ private:
     // FastRoute: names of the files a new document was made from; empty for opened documents.
     QString mapSourceName_;
     QString routeSourceName_;
+    QString mapSourceFolder_;  // the first Save starts here; empty if the map is not a local file
     bool documentChanged_ = false;
     ColorfulHistogramPtr lapHistogram_;
     std::vector<LapInfoPtr> lapInfoList_;
@@ -394,12 +403,6 @@ private:
     int lapSortOrderColumnIndex_ = 0;
     SortOrder lapSortOrder_ = SortOrder::Ascending;
     int lapIndexToDelete_ = 0;
-    // MainFormState (full screen)
-    bool fullScreen_ = false;
-    Qt::WindowStates savedWindowState_;
-    QRect savedGeometry_;
-    bool savedRightPanelVisible_ = true;
-    bool savedBottomPanelVisible_ = true;
 };
 
 }  // namespace fr::ui

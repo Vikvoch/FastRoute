@@ -10,7 +10,7 @@ namespace fr::ui {
 
 ResxTranslator::ResxTranslator(QObject* parent) : QTranslator(parent) {}
 
-QStringList ResxTranslator::availableLanguages() { return {"de", "fi", "fr", "it", "lt", "no", "ru", "sv"}; }
+QStringList ResxTranslator::availableLanguages() { return {"cs", "de", "fi", "fr", "it", "lt", "no", "ru", "sv"}; }
 
 QString ResxTranslator::languageForCulture(const QString& cultureName) {
     QString lang = cultureName.section(QRegularExpression("[-_]"), 0, 0).toLower();

@@ -24,8 +24,8 @@ public:
     // `window` is the main window: dialogs are shown over it, and it is closed before the installer runs.
     UpdateChecker(const ApplicationSettingsPtr& settings, QWidget* window);
 
-    // Automatic check shortly after startup: at most once a day, only if enabled in the settings, silent
-    // on errors and when the user skipped the offered version.
+    // Automatic check shortly after every start: only if enabled in the settings, silent on errors and when the
+    // user skipped the offered version.
     void checkAtStartup();
     // Help menu "Check for updates": always reports the result.
     void checkNow();
