@@ -85,6 +85,9 @@ endif()
 file(GLOB_RECURSE FR_UI_SOURCES CONFIGURE_DEPENDS src/ui/*.cpp src/ui/*.h src/ui/*.ui)
 add_library(fastroute_ui STATIC ${FR_UI_SOURCES})
 target_link_libraries(fastroute_ui PUBLIC fastroute_core Qt6::Widgets)
+if(WIN32)
+    target_link_libraries(fastroute_ui PRIVATE dwmapi)
+endif()
 
 # ---------------------------------------------------------------------------
 # Application

@@ -163,6 +163,7 @@ struct RouteLine {
     QPainterPath rightLinePath;
     std::optional<QPainterPath> maskPath;
 
+    // lineWidth and maskWidth in pixels of the zoomed map.
     RouteLine(const RouteLineVertex& startVertex, const RouteLineVertex& endVertex, const RouteLineVertex* previousVertex,
               const RouteLineVertex* nextVertex, double lineWidth, double maskWidth, double zoom, bool splitLine) {
         PointD previous = zoom * (previousVertex ? *previousVertex : startVertex).location;
@@ -175,16 +176,16 @@ struct RouteLine {
         const bool isStart = previousVertex == nullptr;
         const bool isEnd = nextVertex == nullptr;
         if (splitLine) {
-            leftLinePath = createPath(start, end, start - previous, next - end, -zoom * lineWidth / 2.0, 0.0, isStart, isEnd);
-            rightLinePath = createPath(start, end, start - previous, next - end, zoom * lineWidth / 2.0, 0.0, isStart, isEnd);
+            leftLinePath = createPath(start, end, start - previous, next - end, -lineWidth / 2.0, 0.0, isStart, isEnd);
+            rightLinePath = createPath(start, end, start - previous, next - end, lineWidth / 2.0, 0.0, isStart, isEnd);
         } else {
-            linePath = createPath(start, end, start - previous, next - end, zoom * lineWidth / 2.0, -zoom * lineWidth / 2.0, isStart, isEnd);
+            linePath = createPath(start, end, start - previous, next - end, lineWidth / 2.0, -lineWidth / 2.0, isStart, isEnd);
         }
-        if (zoom * maskWidth > 0.0) {
+        if (maskWidth > 0.0) {
             const QPainterPath leftMask =
-                createPath(start, end, start - previous, next - end, zoom * (lineWidth / 2.0 + maskWidth), zoom * lineWidth / 2.0, isStart, isEnd);
-            const QPainterPath rightMask = createPath(start, end, start - previous, next - end, zoom * (-lineWidth / 2.0 - maskWidth),
-                                                      zoom * -lineWidth / 2.0, isStart, isEnd);
+                createPath(start, end, start - previous, next - end, lineWidth / 2.0 + maskWidth, lineWidth / 2.0, isStart, isEnd);
+            const QPainterPath rightMask = createPath(start, end, start - previous, next - end, -lineWidth / 2.0 - maskWidth,
+                                                      -lineWidth / 2.0, isStart, isEnd);
             QPainterPath mask;
             mask.addPath(leftMask);
             mask.addPath(rightMask);
@@ -193,6 +194,50 @@ struct RouteLine {
         }
     }
 };
+
+// FastRoute: draws the line for a zoomed out map, where it is wide compared to the distance between the vertices. All the edges
+// are below all the colors, and each part replaces what is under it, so that the parts join without gaps and dark spots.
+void drawJoinedRouteLine(QPainter& painter, const std::vector<RouteLineVertex>& vertices, double zoom, double width, double maskWidth,
+                         const QColor& maskColor, bool split) {
+    const double margin = width / 2.0 + maskWidth + 2.0;
+    QPolygonF points;
+    for (const auto& vertex : vertices) points.append((zoom * vertex.location).toQPointF());
+    QRect area = points.boundingRect().adjusted(-margin, -margin, margin, margin).toAlignedRect();
+    if (painter.hasClipping()) area &= painter.clipBoundingRect().toAlignedRect();
+    if (area.isEmpty()) return;
+    QImage layer(area.size(), QImage::Format_ARGB32_Premultiplied);
+    layer.fill(Qt::transparent);
+    QPainter g(&layer);
+    g.setRenderHint(QPainter::Antialiasing);
+    g.setCompositionMode(QPainter::CompositionMode_Source);
+    g.translate(-area.topLeft());
+    const int count = static_cast<int>(vertices.size());
+    const auto connected = [&](int i, int j) {
+        return i >= 0 && j < count && vertices[i].parameterizedLocation.segmentIndex() == vertices[j].parameterizedLocation.segmentIndex();
+    };
+    if (maskWidth > 0.0) {
+        for (int i = 0; i < count - 1; i++) {
+            if (!connected(i, i + 1)) continue;
+            g.setPen(QPen(GraphicsUtil::alphaAdjustColor(maskColor, vertices[i].alphaAdjustment), width + 2.0 * maskWidth, Qt::SolidLine, Qt::RoundCap));
+            g.drawLine(points[i], points[i + 1]);
+        }
+    }
+    for (int i = 0; i < count - 1; i++) {
+        if (!connected(i, i + 1)) continue;
+        const QColor color = GraphicsUtil::alphaAdjustColor(vertices[i].color, vertices[i].alphaAdjustment);
+        if (width > 0.0) {
+            g.setPen(QPen(color, width, Qt::SolidLine, Qt::RoundCap));
+            g.drawLine(points[i], points[i + 1]);
+        }
+        if (split) {
+            const RouteLine half(vertices[i], vertices[i + 1], connected(i - 1, i) ? &vertices[i - 1] : nullptr,
+                                 connected(i + 1, i + 2) ? &vertices[i + 2] : nullptr, width, 0.0, zoom, true);
+            g.fillPath(half.rightLinePath, GraphicsUtil::alphaAdjustColor(vertices[i].secondaryColor.value(), vertices[i].alphaAdjustment));
+        }
+    }
+    g.end();
+    painter.drawImage(area.topLeft(), layer);
+}
 
 double colorDistance(const QColor& c1, const QColor& c2) {
     const int da = c1.alpha() - c2.alpha();
@@ -411,13 +456,15 @@ double Session::getLapDirectionFromParameterizedLocation(const ParameterizedLoca
 }
 
 void Session::drawRoute(double zoom, QPainter& painter, Document::RouteDrawingMode mode, WaypointAttribute colorCodingAttribute,
-                        std::optional<WaypointAttribute> secondaryColorCodingAttribute, const SessionSettingsPtr& sessionSettings) const {
+                        std::optional<WaypointAttribute> secondaryColorCodingAttribute, const SessionSettingsPtr& sessionSettings,
+                        std::optional<double> lineZoom) const {
+    const double widthFactor = lineZoom.value_or(zoom);
     const RouteLineSettingsPtr& routeLineSettings =
         (!sessionSettings ? settings_ : sessionSettings)->routeLineSettingsCollection().at(colorCodingAttribute);
     switch (mode) {
         case Document::RouteDrawingMode::Simple: {
             painter.save();
-            QPen pen(routeLineSettings->monochromeColor(), static_cast<float>(zoom * routeLineSettings->monochromeWidth()));
+            QPen pen(routeLineSettings->monochromeColor(), static_cast<float>(widthFactor * routeLineSettings->monochromeWidth()));
             pen.setJoinStyle(Qt::RoundJoin);
             pen.setCapStyle(Qt::FlatCap);  // GDI+ default caps
             painter.setPen(pen);
@@ -434,8 +481,8 @@ void Session::drawRoute(double zoom, QPainter& painter, Document::RouteDrawingMo
             break;
         }
         case Document::RouteDrawingMode::Extended: {
-            const double width = routeLineSettings->width();
-            const double maskWidth = routeLineSettings->maskVisible() ? routeLineSettings->maskWidth() : 0.0;
+            const double width = widthFactor * routeLineSettings->width();
+            const double maskWidth = routeLineSettings->maskVisible() ? widthFactor * routeLineSettings->maskWidth() : 0.0;
             // --- CreateRouteLineVertices ---
             const ParameterizedLocation startPL = adjustedRoute_->getFirstParameterizedLocation();
             const ParameterizedLocation endPL = adjustedRoute_->getLastParameterizedLocation();
@@ -470,6 +517,10 @@ void Session::drawRoute(double zoom, QPainter& painter, Document::RouteDrawingMo
             }
             // --- draw ---
             vertices = filterVertices(std::move(vertices));
+            if (widthFactor > zoom) {
+                drawJoinedRouteLine(painter, vertices, zoom, width, maskWidth, routeLineSettings->maskColor(), secondaryColorCodingAttribute.has_value());
+                break;
+            }
             painter.save();
             painter.setPen(Qt::NoPen);
             const int count = static_cast<int>(vertices.size());

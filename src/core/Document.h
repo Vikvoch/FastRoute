@@ -70,7 +70,7 @@ public:
     QImage createMapImage(double zoom) const;
     void drawRoutes(const std::vector<SessionPtr>& sessionsToDraw, double zoom, QPainter& painter, const QImage& mapImage, RouteDrawingMode mode,
                     WaypointAttribute colorCodingAttribute, std::optional<WaypointAttribute> secondaryColorCodingAttribute,
-                    const SessionSettingsPtr& sessionSettings) const;
+                    const SessionSettingsPtr& sessionSettings, std::optional<double> lineZoom = std::nullopt) const;
     QSize calculateImageForExportSize(double zoomValue) const;
     QImage createMapAndRouteImage(bool showMap, double zoomValue, const SessionCollection& sessionsToDraw, WaypointAttribute colorCodingAttribute,
                                   std::optional<WaypointAttribute> secondaryColorCodingAttribute, RouteDrawingMode mode,

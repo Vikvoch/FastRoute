@@ -10,13 +10,15 @@ exported files instead), the donate button, full screen.
 
 ## Documents
 - [x] New document from map + route (New document window: map file, route file, person); NEW: both files dropped or selected at once, first save next to the map
-- [x] Open `.qrt` (QuickRoute binary documents, all versions), QuickRoute-exported `.jpg` (embedded route data), QuickRoute 1.0 `.xml`
+- [x] Open `.qrt` (QuickRoute binary documents, all versions), QuickRoute-exported `.jpg` (embedded route data)
+- [ ] Open QuickRoute 1.0 `.xml`: only with the "QuickRoute 1.0 xml files" filter in the Open window; not recognized otherwise, as in QuickRoute 2.4
 - [x] Save / Save as `.qrt`; the saved file and an exported QuickRoute JPEG open again
-- [ ] Saved `.qrt` files open in the original QuickRoute (no automated test)
+- [x] Saved `.qrt` files open in the original QuickRoute (no automated test)
 - [ ] Recent documents list, "save changes?" prompt, dropping a document on the window, open from command line
 - [ ] Multiple sessions per document: session list with visibility checkboxes, per-session settings
 - [ ] Import routes into an open document: NOT AVAILABLE. The window (`AddSessionsForm`) exists, but its command is hidden, as in QuickRoute 2.4
-- [x] Undo / redo of all editing actions
+- [x] Undo of cropping and adding a split time, undo / redo of map changes
+- [ ] Undo / redo of the other editing actions (handles, start time, moving and deleting split times)
 
 ## Event database
 - [x] NEW: Add event: map + route file (all route formats), details from ORIS, event folder with `event.json` in the database folder
@@ -28,7 +30,8 @@ exported files instead), the donate button, full screen.
 - [x] NEW: Map images and route files dropped on the main window start Add event
 
 ## Map sources
-- [x] Images: jpg/jpeg, gif, png, tif/tiff, bmp (original) + webp
+- [x] Images: jpg/jpeg, png, tif/tiff, bmp (original) + webp
+- [ ] Images: gif
 - [ ] Map taken from an existing `.qrt` or QuickRoute `.jpg`
 - [ ] KMZ ground-overlay maps (map + georeference)
 - [x] NEW: HEIC / HEIF (phone photos of maps)
@@ -47,9 +50,11 @@ exported files instead), the donate button, full screen.
 
 ## Route adjustment (canvas)
 - [x] Tools: pointer, adjust route (add, move and delete handles), crop route (before/after), add split time
-- [x] Zoom and pan; NEW: other mouse buttons and the wheel do not interrupt moving the map
+- [x] Zoom and pan; NEW: moving the map with the right button or the wheel held down, in step with the display
+- [x] NEW: zooming at the mouse cursor
 - [ ] Zoom box, mouse wheel, show/hide right and bottom panels
 - [x] Route line rendering: simple monochrome and extended color-coded (gradient by attribute) with mask/edge, transparency, secondary color coding (split line)
+- [x] NEW: less transparent default line colors; the route line and the handles stay visible when the map is zoomed out
 - [ ] Markers: handles, laps, start/stop, circle time radius, map reading indicators
 - [ ] Momentaneous info panel following the mouse (selectable properties), dynamic help text
 
@@ -57,13 +62,18 @@ exported files instead), the donate button, full screen.
 - [ ] Color coding by pace, speed, heart rate, altitude, direction deviation, map reading duration
 - [ ] Color range interval slider + editor, auto-adjust color range, gradient editor, line width, edge width/color, smoothing interval, circle time radius
 - [ ] Split times grid with selectable route property columns (≈80 properties: pace, speed, HR, distance, straight-line, ascent/descent, circle times, map reading stats…), sorting, copy to clipboard, print, delete
-- [x] Change start time (time offset), edit/add/delete laps (LapTimeForm), insert idle time
-- [x] Line graph of an attribute vs time/distance with hover sync to the map
-- [x] Lap histogram (bin width, export image)
+- [x] Add split times
+- [ ] Change start time (time offset), move and delete split times, type the time of a split (LapTimeForm)
+- [ ] Insert idle time: used only by the multi-file KMZ export, there is no command for it
+- [x] Line graph of an attribute vs time/distance
+- [ ] Hover sync between the line graph and the map
+- [x] Lap histogram (bin width)
+- [ ] Export of the histogram image: NOT AVAILABLE. The code exists, but its button is always hidden
 
 ## Export
 - [x] Image (JPEG with embedded QuickRoute data, PNG, TIFF; size/quality selector)
-- [x] KMZ (map as ground overlay, route as colored line, replay/tail options) — Open in Google Earth writes a temp KMZ and opens it
+- [x] KMZ (map as ground overlay, route as colored line, replay/tail options)
+- [ ] Open in Google Earth (writes a temp KMZ and opens it)
 - [ ] Open multiple QuickRoute files in Google Earth (multi-file KMZ)
 - [x] GPX export
 - [x] Route data export (XML with selectable attributes and sampling interval)

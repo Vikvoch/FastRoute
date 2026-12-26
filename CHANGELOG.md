@@ -11,8 +11,11 @@ Maintained by the coding agents (see AGENTS.md); `tools\release.cmd` turns [Unre
 - New: change the map image or the route file of the open document in Edit event. The Event information window is gone; Edit event shows the same.
 - Edit event creates the event's details only if you fill in any, not when you just change the map or the route.
 - FastRoute looks for a new version every time it starts and shows a window when there is one.
-- Fixed: moving the map with the right mouse button no longer lags, jumps or lets go of the map.
-- Pressing the mouse wheel no longer moves the route. Only the left button does.
+- Moving the map is reworked: it follows the mouse smoothly and is no longer let go or jumps when another button or the wheel is touched.
+- Hold the mouse wheel down to move the map, like with the right button. It no longer moves the route.
+- Zooming keeps the place under the mouse cursor where it is, instead of the middle of the map.
+- The route is easier to see: its colors are less transparent and it gets thinner more slowly than the map when you zoom out. Colors and opacity you picked yourself do not change.
+- The blue handles of the Adjust route tool have a white rim and stay visible when you zoom out, so they are easier to see and grab.
 - New icons for the settings and the Adjust route tool.
 - Full screen is removed.
 - New: the New document window looks like Add event. Drop the map and the route on it, or select both at once with either Browse button.

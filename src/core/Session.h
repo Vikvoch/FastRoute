@@ -72,8 +72,10 @@ public:
     void unCutHandles(const HandleCollection::CutHandlesData& cutHandlesData);
     double getLapDirectionFromParameterizedLocation(const ParameterizedLocation& pl) const;
     // sessionSettings may be null (the session's own settings are used then).
+    // FastRoute: lineZoom scales the width of the line instead of zoom, for a line that does not get thin with the map.
     void drawRoute(double zoom, QPainter& painter, Document::RouteDrawingMode mode, WaypointAttribute colorCodingAttribute,
-                   std::optional<WaypointAttribute> secondaryColorCodingAttribute, const SessionSettingsPtr& sessionSettings) const;
+                   std::optional<WaypointAttribute> secondaryColorCodingAttribute, const SessionSettingsPtr& sessionSettings,
+                   std::optional<double> lineZoom = std::nullopt) const;
     std::vector<PointD> getAdjustedWaypointLocations(const std::vector<int>& legs) const;
     void addTimeOffset(const TimeSpan& offset);
     RoutePtr createRouteAdaptedToSingleTransformationMatrix(const GeneralMatrix& transformationMatrix) const;

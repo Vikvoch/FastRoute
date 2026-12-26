@@ -202,11 +202,12 @@ QImage Document::createMapImage(double zoom) const {
 
 void Document::drawRoutes(const std::vector<SessionPtr>& sessionsToDraw, double zoom, QPainter& painter, const QImage& mapImage,
                           RouteDrawingMode mode, WaypointAttribute colorCodingAttribute,
-                          std::optional<WaypointAttribute> secondaryColorCodingAttribute, const SessionSettingsPtr& sessionSettings) const {
+                          std::optional<WaypointAttribute> secondaryColorCodingAttribute, const SessionSettingsPtr& sessionSettings,
+                          std::optional<double> lineZoom) const {
     painter.setClipRect(QRect(0, 0, mapImage.width(), mapImage.height()));
     painter.drawImage(QPoint(0, 0), mapImage);
     for (const auto& session : sessionsToDraw)
-        session->drawRoute(zoom, painter, mode, colorCodingAttribute, secondaryColorCodingAttribute, sessionSettings);
+        session->drawRoute(zoom, painter, mode, colorCodingAttribute, secondaryColorCodingAttribute, sessionSettings, lineZoom);
 }
 
 QSize Document::calculateImageForExportSize(double zoomValue) const {

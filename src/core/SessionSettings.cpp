@@ -5,7 +5,11 @@
 #include "core/DiscAndCircleDrawer.h"
 #include "core/DiscDrawer.h"
 #include "core/Gradient.h"
+#include "core/GradientColorEntry.h"
 #include "core/SettingsJson.h"
+
+#include <algorithm>
+#include <cmath>
 
 namespace fr {
 
@@ -32,6 +36,37 @@ RouteLineSettingsPtr createDefault(WaypointAttribute attribute, const Gradient::
     rls->setMonochromeColor(QColor(255, 0, 0));
     rls->setMonochromeWidth(rls->width() + 2.0 * rls->maskWidth());
     return rls;
+}
+
+constexpr int kDefaultAlpha = 179;     // 70 % opacity
+constexpr int kQuickRouteAlpha = 128;  // 50 %
+
+// alpha: of the colors of the gradients; fully transparent colors stay so.
+SessionSettings::RouteLineSettingsMap createRouteLineSettings(int alpha) {
+    SessionSettings::RouteLineSettingsMap d;
+    d[WaypointAttribute::Pace] = createDefault(WaypointAttribute::Pace,
+                                               {{a(alpha, kGreen), 0.0}, {a(alpha, kYellow), 0.5}, {a(alpha, kRed), 1.0}}, 210.0,
+                                               600.0, a(160, kBlack), 1.5);
+    d[WaypointAttribute::Speed] = createDefault(WaypointAttribute::Speed,
+                                                {{a(alpha, kRed), 0.0}, {a(alpha, kYellow), 0.5}, {a(alpha, kGreen), 1.0}}, 5.0, 20.0,
+                                                a(160, kBlue), 1.5);
+    d[WaypointAttribute::HeartRate] = createDefault(WaypointAttribute::HeartRate,
+                                                    {{a(alpha, kGreen), 0.0}, {a(alpha, kYellow), 0.5}, {a(alpha, kRed), 1.0}}, 120.0,
+                                                    190.0, a(160, kDarkRed), 1.5);
+    d[WaypointAttribute::Altitude] = createDefault(
+        WaypointAttribute::Altitude,
+        {{a(alpha, kGreen), 0.0}, {a(alpha, kYellow), 1.0 / 3.0}, {a(alpha, kRed), 2.0 / 3.0}, {a(alpha, kBlue), 1.0}}, 0.0, 500.0,
+        a(160, kBrown), 1.5);
+    d[WaypointAttribute::DirectionDeviationToNextLap] = createDefault(
+        WaypointAttribute::DirectionDeviationToNextLap, {{a(0, kWhite), 0.0}, {a(alpha, kYellow), 0.5}, {a(alpha, kRed), 1.0}}, 0.0,
+        45.0, a(160, kBlack), 2.0);
+    d[WaypointAttribute::MapReadingDuration] = createDefault(WaypointAttribute::MapReadingDuration,
+                                                             {{a(0, kWhite), 0.0},
+                                                              {colorFromArgb(alpha, 255, 128, 128), 0.0001},
+                                                              {colorFromArgb(alpha, 255, 0, 0), 0.5},
+                                                              {colorFromArgb(alpha, 128, 0, 0), 1.0}},
+                                                             0.0, 10.0, a(160, kBlack), 2.0);
+    return d;
 }
 }  // namespace
 
@@ -65,30 +100,36 @@ SessionSettings::SmoothingIntervalMap SessionSettings::createDefaultSmoothingInt
 }
 
 SessionSettings::RouteLineSettingsMap SessionSettings::createDefaultRouteLineSettingsCollection() {
-    RouteLineSettingsMap d;
-    d[WaypointAttribute::Pace] = createDefault(WaypointAttribute::Pace,
-                                               {{a(128, kGreen), 0.0}, {a(128, kYellow), 0.5}, {a(128, kRed), 1.0}}, 210.0,
-                                               600.0, a(160, kBlack), 1.5);
-    d[WaypointAttribute::Speed] = createDefault(WaypointAttribute::Speed,
-                                                {{a(128, kRed), 0.0}, {a(128, kYellow), 0.5}, {a(128, kGreen), 1.0}}, 5.0, 20.0,
-                                                a(160, kBlue), 1.5);
-    d[WaypointAttribute::HeartRate] = createDefault(WaypointAttribute::HeartRate,
-                                                    {{a(128, kGreen), 0.0}, {a(128, kYellow), 0.5}, {a(128, kRed), 1.0}}, 120.0,
-                                                    190.0, a(160, kDarkRed), 1.5);
-    d[WaypointAttribute::Altitude] = createDefault(
-        WaypointAttribute::Altitude,
-        {{a(128, kGreen), 0.0}, {a(128, kYellow), 1.0 / 3.0}, {a(128, kRed), 2.0 / 3.0}, {a(128, kBlue), 1.0}}, 0.0, 500.0,
-        a(160, kBrown), 1.5);
-    d[WaypointAttribute::DirectionDeviationToNextLap] = createDefault(
-        WaypointAttribute::DirectionDeviationToNextLap, {{a(0, kWhite), 0.0}, {a(128, kYellow), 0.5}, {a(128, kRed), 1.0}}, 0.0,
-        45.0, a(160, kBlack), 2.0);
-    d[WaypointAttribute::MapReadingDuration] = createDefault(WaypointAttribute::MapReadingDuration,
-                                                             {{a(0, kWhite), 0.0},
-                                                              {colorFromArgb(128, 255, 128, 128), 0.0001},
-                                                              {colorFromArgb(128, 255, 0, 0), 0.5},
-                                                              {colorFromArgb(128, 128, 0, 0), 1.0}},
-                                                             0.0, 10.0, a(160, kBlack), 2.0);
-    return d;
+    return createRouteLineSettings(kDefaultAlpha);
+}
+
+void SessionSettings::replaceFaintDefaultColors() {
+    const RouteLineSettingsMap faint = createRouteLineSettings(kQuickRouteAlpha);
+    // The defaults of development builds between 0.2.0 and the next release; can be removed after it.
+    const RouteLineSettingsMap solid = createRouteLineSettings(255);
+    const RouteLineSettingsMap sixtyPercent = createRouteLineSettings(153);
+    const RouteLineSettingsMap defaults = createDefaultRouteLineSettingsCollection();
+    const auto sameColors = [](const Gradient& a, const Gradient& b) {
+        return std::equal(a.colorEntries().begin(), a.colorEntries().end(), b.colorEntries().begin(), b.colorEntries().end(),
+                          [](const GradientColorEntryPtr& x, const GradientColorEntryPtr& y) {
+                              return x->color().rgba() == y->color().rgba() && std::abs(x->location() - y->location()) < 1e-6;
+                          });
+    };
+    for (const auto& [attribute, rls] : routeLineSettingsCollection_) {
+        // An opacity set by the user was chosen for the old colors.
+        if (!rls || !faint.contains(attribute) || rls->alphaAdjustment() != 0.0) continue;
+        const RouteLineSettings& to = *defaults.at(attribute);
+        if (!rls->colorRange() || !rls->colorRange()->gradient()) continue;
+        const Gradient& gradient = *rls->colorRange()->gradient();
+        const bool wasSolid = sameColors(gradient, *solid.at(attribute)->colorRange()->gradient());
+        if (!wasSolid && !sameColors(gradient, *faint.at(attribute)->colorRange()->gradient()) &&
+            !sameColors(gradient, *sixtyPercent.at(attribute)->colorRange()->gradient()))
+            continue;
+        if (wasSolid && rls->maskColor().rgb() == to.maskColor().rgb()) rls->setMaskColor(to.maskColor());
+        const GradientPtr replacement = to.colorRange()->gradient()->copy();
+        replacement->setName(gradient.name());
+        rls->colorRange()->setGradient(replacement);
+    }
 }
 
 SessionSettings::MarkerDrawerMap SessionSettings::createDefaultMarkerDrawers() {
@@ -152,6 +193,7 @@ SessionSettingsPtr SessionSettings::fromJson(const QJsonObject& o) {
         if (auto drawer = IMarkerDrawer::fromJson(it.value().toObject())) s->markerDrawers_[*type] = drawer;
     }
     s->circleTimeRadius_ = json::toDouble(o, "circleTimeRadius", 45.0);
+    s->replaceFaintDefaultColors();
     return s;
 }
 

@@ -48,6 +48,10 @@ public:
     static RouteLineSettingsMap createDefaultRouteLineSettingsCollection();
     static MarkerDrawerMap createDefaultMarkerDrawers();
 
+    // FastRoute: the default route line is less transparent than QuickRoute's, which was hard to see. Replaces the gradients
+    // that are still QuickRoute's defaults, and leaves the ones the user picked.
+    void replaceFaintDefaultColors();
+
     // Deep copy (the original used a BinaryFormatter round-trip).
     SessionSettingsPtr copy() const;
 

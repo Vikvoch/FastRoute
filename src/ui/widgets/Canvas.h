@@ -1,17 +1,18 @@
 // Port of QuickRoute.Controls.Canvas (the map + route view with the route adjustment mouse tools).
 //
 // FastRoute: rendering keeps the original back buffer design (the zoomed map image and a map+routes
-// image of the zoomed map size, so panning is a plain blit), but the markers (handles, laps, hover
+// image of the zoomed map size, so panning is a plain blit; see MapDrag for moving with the mouse), but the markers (handles, laps, hover
 // marker) are painted on top of the visible part at paint time instead of copying the whole
 // map+routes image into a third buffer on every mouse move.
 #pragma once
 
 #include <QCursor>
-#include <QElapsedTimer>
 #include <QImage>
 #include <QPoint>
 #include <QRect>
 #include <QWidget>
+#include <algorithm>
+#include <cmath>
 #include <optional>
 
 #include "core/Document.h"
@@ -23,6 +24,8 @@ class QScrollBar;
 class QMouseEvent;
 
 namespace fr::ui {
+
+class MapDrag;
 
 class Canvas : public QWidget {
     Q_OBJECT
@@ -42,7 +45,8 @@ public:
     void setCurrentSession(const SessionPtr& v);
 
     double zoom() const { return zoom_; }
-    void setZoom(double v);
+    // The place of the map at `anchor` (a position on the panel) stays there; without it, the middle of the view does.
+    void setZoom(double v, std::optional<QPointF> anchor = std::nullopt);
     // Zooms so that the whole map fits in the visible area (limited by min/max zoom).
     void zoomToFit(double maxZoom = 1e9);  // FastRoute: whole map in view, at most maxZoom
     double minZoom() const { return minZoom_; }
@@ -112,6 +116,7 @@ private:
     struct MouseArgs {
         QPoint location;
         Qt::MouseButton button = Qt::NoButton;
+        QPointF position = location;  // not rounded
         int x() const { return location.x(); }
         int y() const { return location.y(); }
     };
@@ -122,13 +127,12 @@ private:
 
     static constexpr double LAP_CLOSENESS_TOLERANCE = 16.0;
     static constexpr double ROUTE_CLOSENESS_TOLERANCE = 32.0;
+    static constexpr double MIN_SCREEN_CLOSENESS = 12.0;
 
     void paintPanel(QPainter& p, const QRect& clip);
     void updateBackBuffer();
-    void moveMapWithMouse();
     void beginMoveMapWithMouse();
     void endMoveMapWithMouse();
-    void rememberScrollPosition();
     void checkMouseHovering();
     void resetMouseHoverHandle();
     HandlePtr getClosestHandle(const PointD& location, double& distance) const;
@@ -137,6 +141,12 @@ private:
     void drawRoutes(QImage& target, const QImage& mapImage, Document::RouteDrawingMode mode, const SessionSettingsPtr& sessionSettings);
     std::vector<SessionPtr> getSessions(SessionDrawingMode mode) const;
     void drawMarkers(QPainter& g) const;
+    void drawHandle(QPainter& g, const HandlePtr& handle) const;
+    // FastRoute: scales of the markers and of the route line. When the map is zoomed out, they get smaller more slowly than it.
+    double markerZoom() const { return zoom_ < 1.0 ? std::pow(zoom_, 0.35) : zoom_; }
+    double lineZoom() const { return zoom_ < 1.0 ? std::sqrt(zoom_) : zoom_; }
+    // FastRoute: a tolerance in map pixels that is not smaller than a marker on the screen.
+    double closeness(double tolerance) const { return std::max(tolerance, MIN_SCREEN_CLOSENESS / zoom_); }
     void resizeCanvas();
     void updateScrollbarProperties();
     void layoutChildren();
@@ -147,12 +157,15 @@ private:
     void beginActiveHandleMoving();
     void endActiveHandleMoving();
     void endActiveLapMoving();
+    // The mouse cursor on the panel, if it is there.
+    std::optional<QPointF> cursorOnPanel() const;
     void zoomIn();
     void zoomOut();
     QSize canvasSize() const;
     void computeOrigo();
-    void setScrX(int v);
-    void setScrY(int v);
+    void setScrX(double v);
+    void setScrY(double v);
+    void setView(const QPointF& view);
     int scrXMax() const { return scrXMaximum_ - scrXLargeChange_; }
     int scrYMax() const { return scrYMaximum_ - scrYLargeChange_; }
 
@@ -186,23 +199,22 @@ private:
     bool isNewHandle_ = false;
     double maxZoom_ = 2.0;
     double minZoom_ = 0.25;
-    QPoint mouseDownScrollbarValues_;
     HandlePtr mouseHoverHandle_;
     bool movingActiveHandleNow_ = false;
     bool movingActiveLapNow_ = false;
     LapPtr oldActiveLap_;
     QPoint origo_;
+    // FastRoute: upper left corner of the visible part of the zoomed map. The scroll bars show it rounded.
+    QPointF view_;
+    MapDrag* drag_ = nullptr;
     bool preventRedraw_ = false;
     bool preventScrollEvents_ = false;
-    MouseTool previousMouseTool_ = MouseTool::Pointer;
     Document::RouteDrawingMode routeDrawingMode_ = Document::RouteDrawingMode::Extended;
     QImage routeImage_;  // zoomed map + routes
     RouteLineSettingsPtr routeLineSettings_;
     SessionCollection selectedSessions_;
     double zoom_ = 1.0;
     QImage zoomedMapImage_;
-    bool movingMapWithMouseNow_ = false;
-    QElapsedTimer lastMovePaint_;
     SessionDrawingMode sessionsToDraw_ = SessionDrawingMode::Selected;
     std::optional<QRect> rubberBand_;  // ZoomIn tool rectangle (panel coordinates)
 };

@@ -14,6 +14,7 @@
 #include "core/DiscDrawer.h"
 #include "core/DocumentSettings.h"
 #include "core/Gradient.h"
+#include "core/GradientColorEntry.h"
 #include "core/GraphicsUtil.h"
 #include "core/JpegEncodingInfo.h"
 #include "core/PngEncodingInfo.h"
@@ -80,6 +81,48 @@ private slots:
         QVERIFY(std::dynamic_pointer_cast<DiscDrawer>(s.markerDrawers().at(MarkerType::Handle)));
     }
 
+    void faintDefaultColorsAreReplaced() {
+        const auto entries = [](const RouteLineSettingsPtr& rls) -> std::vector<GradientColorEntryPtr>& { return rls->colorRange()->gradient()->colorEntries(); };
+        const auto makeFaint = [&](const RouteLineSettingsPtr& rls) {
+            for (const auto& e : entries(rls))
+                if (e->color().alpha() != 0) e->setColor(colorFromArgb(128, e->color()));
+        };
+        SessionSettings s;
+        auto& lines = s.routeLineSettingsCollection();
+        for (const auto& [attribute, rls] : lines) makeFaint(rls);
+        lines.at(WaypointAttribute::Pace)->setWidth(3.0);
+        lines.at(WaypointAttribute::Pace)->colorRange()->setEndValue(900.0);
+        // What the user picked stays: a color, an opacity.
+        entries(lines.at(WaypointAttribute::Speed))[0]->setColor(QColor(1, 2, 3, 128));
+        lines.at(WaypointAttribute::Altitude)->setAlphaAdjustment(-0.5);
+
+        const auto check = [&](const SessionSettings& settings) {
+            const auto& r = settings.routeLineSettingsCollection();
+            QCOMPARE(entries(r.at(WaypointAttribute::Pace))[0]->color(), QColor(0, 128, 0, 179));
+            QCOMPARE(entries(r.at(WaypointAttribute::Pace))[2]->color(), QColor(255, 0, 0, 179));
+            QCOMPARE(r.at(WaypointAttribute::Pace)->width(), 3.0);
+            QCOMPARE(r.at(WaypointAttribute::Pace)->colorRange()->endValue(), 900.0);
+            QCOMPARE(entries(r.at(WaypointAttribute::MapReadingDuration))[0]->color().alpha(), 0);
+            QCOMPARE(entries(r.at(WaypointAttribute::MapReadingDuration))[1]->color(), QColor(255, 128, 128, 179));
+            QCOMPARE(entries(r.at(WaypointAttribute::Speed))[0]->color(), QColor(1, 2, 3, 128));
+            QCOMPARE(entries(r.at(WaypointAttribute::Speed))[1]->color().alpha(), 128);
+            QCOMPARE(entries(r.at(WaypointAttribute::Altitude))[0]->color().alpha(), 128);
+        };
+        const SessionSettingsPtr loaded = SessionSettings::fromJson(s.toJson());  // the settings saved by an older version
+        check(*loaded);
+        s.replaceFaintDefaultColors();
+        check(s);
+
+        // The solid defaults of a development build.
+        SessionSettings solid;
+        const auto& pace = solid.routeLineSettingsCollection().at(WaypointAttribute::Pace);
+        for (const auto& e : entries(pace)) e->setColor(colorFromArgb(255, e->color()));
+        pace->setMaskColor(QColor(0, 0, 0));
+        solid.replaceFaintDefaultColors();
+        QCOMPARE(entries(pace)[0]->color(), QColor(0, 128, 0, 179));
+        QCOMPARE(pace->maskColor(), QColor(0, 0, 0, 160));
+    }
+
     void legacySmoothingIntervals() {
         SessionSettings s;
         s.setSpeedSmoothingInterval(Interval(-3.0, 3.0));
@@ -101,11 +144,11 @@ private slots:
     void gradientAndColorRange() {
         SessionSettings s;
         const auto& cr = s.routeLineSettingsCollection().at(WaypointAttribute::Pace)->colorRange();
-        QCOMPARE(cr->getColor(100.0), QColor(0, 128, 0, 128));    // below start -> first color
-        QCOMPARE(cr->getColor(1000.0), QColor(255, 0, 0, 128));   // above end -> last color
-        QCOMPARE(cr->getColor(405.0), QColor(255, 255, 0, 128));  // location 0.5 -> yellow
-        // location 0.25: A=128, R=(int)(0.5*255)=127, G=128+(int)(0.5*127)=191, B=0
-        QCOMPARE(cr->getColor(307.5), QColor(127, 191, 0, 128));
+        QCOMPARE(cr->getColor(100.0), QColor(0, 128, 0, 179));    // below start -> first color
+        QCOMPARE(cr->getColor(1000.0), QColor(255, 0, 0, 179));   // above end -> last color
+        QCOMPARE(cr->getColor(405.0), QColor(255, 255, 0, 179));  // location 0.5 -> yellow
+        // location 0.25: R=(int)(0.5*255)=127, G=128+(int)(0.5*127)=191, B=0
+        QCOMPARE(cr->getColor(307.5), QColor(127, 191, 0, 179));
         // discrete steps: 3 steps over 210..600 -> value 250 is in step 0 -> centre value 275
         QCOMPARE(cr->getColor(250.0, 3), cr->getColor(275.0));
         QCOMPARE(cr->getColor(599.0, 3), cr->getColor(535.0));
@@ -173,7 +216,7 @@ private slots:
         c->defaultSessionSettings()->setCircleTimeRadius(10.0);
 
         QCOMPARE(paceOrig->colorRange()->startValue(), 210.0);
-        QCOMPARE(paceOrig->colorRange()->gradient()->colorEntries()[0]->color(), QColor(0, 128, 0, 128));
+        QCOMPARE(paceOrig->colorRange()->gradient()->colorEntries()[0]->color(), QColor(0, 128, 0, 179));
         QCOMPARE(paceOrig->width(), 6.0);
         QCOMPARE(std::dynamic_pointer_cast<CircleDrawer>(d.defaultSessionSettings()->markerDrawers().at(MarkerType::Start))->radius(), 12.0);
         QCOMPARE(d.lapHistogramSettings().at(WaypointAttribute::Pace)->binWidth(), 10.0);

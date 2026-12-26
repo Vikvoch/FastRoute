@@ -40,12 +40,19 @@
 #include "core/actions/MoveHandleAction.h"
 #include "ui/dialogs/LapTimeForm.h"
 #include "ui/dialogs/RouteCutForm.h"
+#include "ui/widgets/MapDrag.h"
 
 namespace fr::ui {
 
 namespace {
 // The workspace around the map image (FastRoute light theme; QuickRoute used SystemColors.AppWorkspace).
 const QColor kAppWorkspace(0xE9, 0xEB, 0xEE);
+
+// The handles of the Adjust route tool.
+const QColor kHandleColor(0x00, 0x46, 0xFF);
+const QColor kHandleOutlineColor(0x00, 0x14, 0x50);
+constexpr double kHandleRadius = 6.0;
+constexpr double kActiveHandleRadius = 11.0;
 }  // namespace
 
 Canvas::Canvas(QWidget* parent) : QWidget(parent) {
@@ -64,12 +71,14 @@ Canvas::Canvas(QWidget* parent) : QWidget(parent) {
     scrX_->hide();
     scrY_->hide();
     bottomRightPanel_->hide();
-    auto onScroll = [this](int) {
-        // Scrollbar_ValueChanged / Scrollbar_Scroll -> UpdateBackBuffer
-        canvasPanel_->update();
-    };
-    connect(scrX_, &QScrollBar::valueChanged, this, onScroll);
-    connect(scrY_, &QScrollBar::valueChanged, this, onScroll);
+    // Only when the user moves a scroll bar: setView() blocks the signals.
+    connect(scrX_, &QScrollBar::valueChanged, this, [this](int v) { setView(QPointF(v, view_.y())); });
+    connect(scrY_, &QScrollBar::valueChanged, this, [this](int v) { setView(QPointF(view_.x(), v)); });
+    drag_ = new MapDrag(this);
+    connect(drag_, &MapDrag::moved, this, [this](const QPointF& view) {
+        setView(view);
+        canvasPanel_->repaint();  // now, to be shown with the next refresh
+    });
     setFocusPolicy(Qt::StrongFocus);
     resize(361, 216);
 }
@@ -120,20 +129,29 @@ void Canvas::setCurrentSession(const SessionPtr& v) {
     }
 }
 
-void Canvas::setZoom(double value) {
+void Canvas::setZoom(double value, std::optional<QPointF> anchor) {
     value = std::min(std::max(value, minZoom_), maxZoom_);
     if (value != zoom_) {
+        drag_->apply();
         emit beforeZoomChanged();
         const double oldZoom = zoom_;
         zoom_ = value;
         if (initialized_ && !zoomedMapImage_.isNull()) {
-            const PointD p((scrX_->value() + std::min(zoomedMapImage_.width(), canvasPanel_->width()) / 2.0) / oldZoom,
-                           (scrY_->value() + std::min(zoomedMapImage_.height(), canvasPanel_->height()) / 2.0) / oldZoom);
+            const PointD p((view_.x() + std::min(zoomedMapImage_.width(), canvasPanel_->width()) / 2.0) / oldZoom,
+                           (view_.y() + std::min(zoomedMapImage_.height(), canvasPanel_->height()) / 2.0) / oldZoom);
+            computeOrigo();
+            const QPointF anchored = anchor ? (*anchor - QPointF(origo_) + view_) / oldZoom : QPointF();
             createBackBuffer();
             preventScrollEvents_ = true;
             updateScrollbarProperties();
-            centerMap(p);
+            if (anchor) {
+                computeOrigo();  // the map may fit in the window now, or no longer
+                setView(anchored * zoom_ + QPointF(origo_) - *anchor);
+            } else {
+                centerMap(p);
+            }
             preventScrollEvents_ = false;
+            drag_->viewChanged(view_);
             drawMap(Route | Markers);
         }
         emit afterZoomChanged();
@@ -163,8 +181,8 @@ void Canvas::setSecondaryColorCodingAttribute(std::optional<WaypointAttribute> v
 QSize Canvas::canvasSize() const { return canvasPanel_->size(); }
 
 QPoint Canvas::mapToPanel(const PointD& mapLocation) const {
-    return QPoint(static_cast<int>(std::lround(zoom_ * mapLocation.x)) - scrX_->value() + origo_.x(),
-                  static_cast<int>(std::lround(zoom_ * mapLocation.y)) - scrY_->value() + origo_.y());
+    return QPoint(static_cast<int>(std::lround(zoom_ * mapLocation.x - view_.x())) + origo_.x(),
+                  static_cast<int>(std::lround(zoom_ * mapLocation.y - view_.y())) + origo_.y());
 }
 
 IMarkerDrawerPtr Canvas::markerDrawer(MarkerType type) const {
@@ -180,8 +198,7 @@ IMarkerDrawerPtr Canvas::markerDrawer(MarkerType type) const {
 void Canvas::init() {
     initialized_ = true;
     preventScrollEvents_ = true;
-    scrX_->setValue(scrX_->minimum());
-    scrY_->setValue(scrY_->minimum());
+    setView(QPointF());
     preventScrollEvents_ = false;
     if (document_->sessions() && document_->sessions()->count() > 0)
         document_->setProjectionOrigin((*document_->sessions())[0]->projectionOrigin());
@@ -251,14 +268,18 @@ void Canvas::paintPanel(QPainter& g, const QRect& clip) {
     computeOrigo();
     const QSize size(std::min(canvasPanel_->width(), routeImage_.width()), std::min(canvasPanel_->height(), routeImage_.height()));
     const QRect destRect(origo_, size);
-    const QRect srcRect(QPoint(scrX_->value(), scrY_->value()), size);
-    g.drawImage(destRect, routeImage_, srcRect);
+    // The whole image at the position of the view, so that a scaled display repeats the same pixels wherever the map is.
+    g.save();
+    g.setClipRect(destRect);
+    g.translate(QPointF(origo_) - view_);
+    g.drawImage(0, 0, routeImage_);
+    g.restore();
     g.setPen(Qt::black);
     g.drawRect(QRect(origo_.x() - 1, origo_.y() - 1, size.width() + 1, size.height() + 1));
 
     g.save();
     g.setClipRect(destRect);
-    g.translate(origo_.x() - scrX_->value(), origo_.y() - scrY_->value());
+    g.translate(QPointF(origo_) - view_);
     g.setRenderHint(QPainter::Antialiasing);
     drawMarkers(g);
     g.restore();
@@ -272,48 +293,20 @@ void Canvas::paintPanel(QPainter& g, const QRect& clip) {
     }
 }
 
-void Canvas::moveMapWithMouse() {
-    if (mouseInfo_.mouseDownArgs && mouseInfo_.mouseMoveArgs) {
-        const int vx = mouseDownScrollbarValues_.x() + (mouseInfo_.mouseDownArgs->x() - mouseInfo_.mouseMoveArgs->x()) - origo_.x();
-        const int vy = mouseDownScrollbarValues_.y() + (mouseInfo_.mouseDownArgs->y() - mouseInfo_.mouseMoveArgs->y()) - origo_.y();
-        setScrX(std::max(0, std::min(std::max(vx, 0), scrXMax())));
-        setScrY(std::max(0, std::min(std::max(vy, 0), scrYMax())));
-        updateBackBuffer();
-        // A mouse that reports often keeps the event queue busy and delays update(): paint at once, but leave time for
-        // the movements in between.
-        constexpr qint64 kPaintIntervalMs = 7;
-        if (!lastMovePaint_.isValid() || lastMovePaint_.elapsed() >= kPaintIntervalMs) {
-            canvasPanel_->repaint();
-            lastMovePaint_.start();
-        }
-    }
-}
-
 void Canvas::beginMoveMapWithMouse() {
-    movingMapWithMouseNow_ = true;
-    previousMouseTool_ = currentMouseTool_;
-    currentMouseTool_ = MouseTool::MoveMap;
-    canvasPanel_->setCursor(getCursor(currentMouseTool_));
-    preventScrollEvents_ = true;
-    rememberScrollPosition();
-}
-
-void Canvas::rememberScrollPosition() {
-    computeOrigo();
-    // The original subtracts origo when moving; compensate so that the map does not jump when origo != 0.
-    mouseDownScrollbarValues_ = QPoint(scrX_->value() + origo_.x(), scrY_->value() + origo_.y());
+    canvasPanel_->setCursor(getCursor(MouseTool::MoveMap));
+    drag_->begin(mouseInfo_.mouseDownArgs->button, mouseInfo_.mouseDownArgs->position, view_);
 }
 
 void Canvas::endMoveMapWithMouse() {
-    currentMouseTool_ = previousMouseTool_;
+    drag_->end();
     canvasPanel_->setCursor(getCursor(currentMouseTool_));
-    movingMapWithMouseNow_ = false;
 }
 
 void Canvas::checkMouseHovering() {
     if (!currentSession_ || !currentSession_->adjustedRoute() || !mouseInfo_.mouseMoveArgs) return;
-    const PointD mouseLocation = PointD(mouseInfo_.mouseMoveArgs->x() + scrX_->value() - origo_.x(),
-                                        mouseInfo_.mouseMoveArgs->y() + scrY_->value() - origo_.y()) /
+    const PointD mouseLocation = PointD(mouseInfo_.mouseMoveArgs->x() + view_.x() - origo_.x(),
+                                        mouseInfo_.mouseMoveArgs->y() + view_.y() - origo_.y()) /
                                  zoom_;
     double distance = 0.0;
     const OptPL closestPL = currentSession_->adjustedRoute()->getClosestParameterizedLocation(mouseLocation, distance);
@@ -334,10 +327,10 @@ void Canvas::checkMouseHovering() {
         if (!shift && currentMouseTool_ == MouseTool::AdjustRoute) handle = getClosestHandle(location, handleDistance);
         if (!shift) lap = getClosestLap(location, lapDistance);
 
-        if (distance >= ROUTE_CLOSENESS_TOLERANCE) {
+        if (distance >= closeness(ROUTE_CLOSENESS_TOLERANCE)) {
             resetMouseHoverHandle();
             emit routeMouseHover(*closestPL, false);
-        } else if (handle && handleDistance < ROUTE_CLOSENESS_TOLERANCE && (!lap || !(lapDistance * 1.00001 < handleDistance))) {
+        } else if (handle && handleDistance < closeness(ROUTE_CLOSENESS_TOLERANCE) && (!lap || !(lapDistance * 1.00001 < handleDistance))) {
             if (activeHandle_) activeHandle_->setMarkerDrawer(markerDrawer(MarkerType::Handle));
             activeHandle_ = handle;
             activeHandleOldLocation_ = activeHandle_->location();
@@ -346,7 +339,7 @@ void Canvas::checkMouseHovering() {
             mouseHoverHandle_.reset();
             activeLap_.reset();
             emit routeMouseHover(activeHandle_->parameterizedLocation(), true);
-        } else if (lap && lapDistance < LAP_CLOSENESS_TOLERANCE) {
+        } else if (lap && lapDistance < closeness(LAP_CLOSENESS_TOLERANCE)) {
             const OptPL lapPL = currentSession_->route()->getParameterizedLocationFromTime(lap->time());
             if (lapPL) {
                 const PointD lapLocation = currentSession_->adjustedRoute()->getLocationFromParameterizedLocation(lapPL).value_or(PointD());
@@ -441,7 +434,8 @@ void Canvas::drawRoutes(QImage& target, const QImage& mapImage, Document::RouteD
     g.drawImage(0, 0, mapImage);
     g.setCompositionMode(QPainter::CompositionMode_SourceOver);
     g.setRenderHint(QPainter::Antialiasing);  // SmoothingMode.AntiAlias
-    document_->drawRoutes(sessionsToDraw, zoom_, g, mapImage, mode, colorCodingAttribute_, secondaryColorCodingAttribute_, sessionSettings);
+    document_->drawRoutes(sessionsToDraw, zoom_, g, mapImage, mode, colorCodingAttribute_, secondaryColorCodingAttribute_, sessionSettings,
+                          lineZoom());
 }
 
 std::vector<SessionPtr> Canvas::getSessions(SessionDrawingMode mode) const {
@@ -462,21 +456,48 @@ std::vector<SessionPtr> Canvas::getSessions(SessionDrawingMode mode) const {
     return result;
 }
 
+// FastRoute: drawn here instead of by the marker drawer of the handle, which is stored in the file, to look the same in all documents.
+void Canvas::drawHandle(QPainter& g, const HandlePtr& handle) const {
+    const bool active = handle == activeHandle_;
+    const QPointF center = (zoom_ * handle->location()).toQPointF();
+    const double scale = markerZoom();
+    const auto circle = [&](double radius, const QColor& color, double width) {
+        g.setPen(QPen(color, scale * width));
+        g.drawEllipse(center, scale * radius, scale * radius);
+    };
+    g.save();
+    g.setBrush(Qt::NoBrush);
+    if (active) {
+        circle(kActiveHandleRadius, Qt::white, 5.0);
+        circle(kActiveHandleRadius, kHandleColor, 2.5);
+    }
+    // While it is moved, the map under the handle stays visible.
+    if (!active || !movingActiveHandleNow_) {
+        g.setBrush(kHandleColor);
+        circle(kHandleRadius, kHandleOutlineColor, 4.0);
+        circle(kHandleRadius, Qt::white, 2.5);
+    }
+    g.restore();
+}
+
 void Canvas::drawMarkers(QPainter& g) const {
     if (!currentSession_ || !currentSession_->adjustedRoute()) return;
     if (currentMouseTool_ == MouseTool::AdjustRoute) {
         for (const auto& handle : currentSession_->handles())
-            if (handle->markerDrawer()) handle->markerDrawer()->draw(g, zoom_ * handle->location(), zoom_);
+            if (handle != activeHandle_) drawHandle(g, handle);
+        // On top of its neighbours. A deleted handle is still active until the mouse button is released.
+        if (activeHandle_ && currentSession_->containsHandle(activeHandle_)) drawHandle(g, activeHandle_);
     }
-    if (mouseHoverHandle_ && mouseHoverHandle_->markerDrawer())
-        mouseHoverHandle_->markerDrawer()->draw(g, zoom_ * mouseHoverHandle_->location(), zoom_);
+    // A handle added by dragging the route is still the hover marker; it is drawn above.
+    if (mouseHoverHandle_ && mouseHoverHandle_->markerDrawer() && !currentSession_->containsHandle(mouseHoverHandle_))
+        mouseHoverHandle_->markerDrawer()->draw(g, zoom_ * mouseHoverHandle_->location(), markerZoom());
     const IMarkerDrawerPtr lapDrawer = markerDrawer(MarkerType::Lap);
     if (!lapDrawer) return;
     for (const auto& lap : *currentSession_->laps()) {
         if (lap->lapType() == LapType::Lap || (lap->lapType() == LapType::Stop && currentSession_->route()->segments().size() > 1)) {
             const OptPL pl = currentSession_->route()->getParameterizedLocationFromTime(lap->time());
             const std::optional<PointD> location = currentSession_->adjustedRoute()->getLocationFromParameterizedLocation(pl);
-            if (location) lapDrawer->draw(g, zoom_ * *location, zoom_);
+            if (location) lapDrawer->draw(g, zoom_ * *location, markerZoom());
         }
     }
 }
@@ -494,8 +515,7 @@ void Canvas::resizeCanvas() {
         updateScrollbarProperties();
         if (!scrXVisible_) setScrX(0);
         if (!scrYVisible_) setScrY(0);
-        setScrX(std::min(scrX_->value(), scrXMax() + 1));
-        setScrY(std::min(scrY_->value(), scrYMax() + 1));
+        setView(view_);
         updateBackBuffer();
     } else {
         layoutChildren();
@@ -536,10 +556,22 @@ void Canvas::updateScrollbarProperties() {
     scrX_->setPageStep(std::max(1, scrXLargeChange_));
     scrY_->setRange(0, std::max(0, scrYMax()));
     scrY_->setPageStep(std::max(1, scrYLargeChange_));
+    setView(view_);  // within the new range
 }
 
-void Canvas::setScrX(int v) { scrX_->setValue(std::clamp(v, 0, std::max(0, scrXMax()))); }
-void Canvas::setScrY(int v) { scrY_->setValue(std::clamp(v, 0, std::max(0, scrYMax()))); }
+void Canvas::setScrX(double v) { setView(QPointF(v, view_.y())); }
+void Canvas::setScrY(double v) { setView(QPointF(view_.x(), v)); }
+
+void Canvas::setView(const QPointF& view) {
+    // On whole pixels of the display, which are smaller than the units of the view on a scaled one.
+    const double ratio = canvasPanel_->devicePixelRatioF();
+    const auto fit = [ratio](double v, int max) { return std::floor(std::clamp(std::round(v * ratio), 0.0, std::max(0, max) * ratio)) / ratio; };
+    view_ = QPointF(fit(view.x(), scrXMax()), fit(view.y(), scrYMax()));
+    const QSignalBlocker bx(scrX_), by(scrY_);
+    scrX_->setValue(static_cast<int>(std::lround(view_.x())));
+    scrY_->setValue(static_cast<int>(std::lround(view_.y())));
+    canvasPanel_->update();
+}
 
 void Canvas::centerMap(const PointD& p) {
     const PointD zp = zoom_ * p;
@@ -559,7 +591,7 @@ void Canvas::centerMap(const PointD& p) {
 }
 
 RectangleD Canvas::getViewport() const {
-    return RectangleD(scrX_->value() / zoom_, scrY_->value() / zoom_, canvasSize().width() / zoom_, canvasSize().height() / zoom_);
+    return RectangleD(view_.x() / zoom_, view_.y() / zoom_, canvasSize().width() / zoom_, canvasSize().height() / zoom_);
 }
 
 void Canvas::ensureLegIsVisible(const RectangleD& rect, bool allowZoomChange) {
@@ -680,8 +712,8 @@ void Canvas::deleteActiveHandle() {
 }
 
 void Canvas::beginActiveHandleMoving() {
-    const PointD p = PointD(mouseInfo_.mouseDownArgs->x() - origo_.x() + scrX_->value(),
-                            mouseInfo_.mouseDownArgs->y() - origo_.y() + scrY_->value()) /
+    const PointD p = PointD(mouseInfo_.mouseDownArgs->x() - origo_.x() + view_.x(),
+                            mouseInfo_.mouseDownArgs->y() - origo_.y() + view_.y()) /
                      zoom_;
     activeHandle_->setLocation(p - activeHandleOffset_);
     activeHandle_->setMarkerDrawer(markerDrawer(MarkerType::MovingActiveHandle));
@@ -747,6 +779,11 @@ QCursor Canvas::getCursor(MouseTool mouseTool) {
     return cursor;
 }
 
+std::optional<QPointF> Canvas::cursorOnPanel() const {
+    if (!canvasPanel_->underMouse()) return std::nullopt;
+    return canvasPanel_->mapFromGlobal(QPointF(QCursor::pos()));
+}
+
 void Canvas::zoomIn() {
     if (!mouseInfo_.mouseDownArgs || !mouseInfo_.mouseUpArgs) return;
     const auto& down = *mouseInfo_.mouseDownArgs;
@@ -754,7 +791,11 @@ void Canvas::zoomIn() {
     // Port of the original rectangle calculation (including subtracting origo from the size).
     const QRect rect(std::min(down.x(), up.x()) - origo_.x(), std::min(down.y(), up.y()) - origo_.y(),
                      std::abs(up.x() - down.x()) - origo_.x(), std::abs(up.y() - down.y()) - origo_.y());
-    const PointD p = PointD(scrX_->value() + rect.left() + rect.width() / 2.0, scrY_->value() + rect.top() + rect.height() / 2.0) / zoom_;
+    if (down.location == up.location) {
+        setZoom(zoom_ * (4.0 / 3.0), down.position);
+        return;
+    }
+    const PointD p = PointD(view_.x() + rect.left() + rect.width() / 2.0, view_.y() + rect.top() + rect.height() / 2.0) / zoom_;
     const double factor = (rect.width() <= 0 || rect.height() <= 0)
                               ? 4.0 / 3.0
                               : std::min(static_cast<double>(canvasPanel_->width()) / rect.width(),
@@ -764,9 +805,7 @@ void Canvas::zoomIn() {
 }
 
 void Canvas::zoomOut() {
-    const PointD p = PointD(scrX_->value() + mouseInfo_.mouseDownArgs->x() - origo_.x(), scrY_->value() + mouseInfo_.mouseDownArgs->y() - origo_.y()) / zoom_;
-    setZoom(zoom_ * 0.75);
-    centerMap(p);
+    setZoom(zoom_ * 0.75, mouseInfo_.mouseDownArgs->position);
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -810,17 +849,18 @@ bool Canvas::eventFilter(QObject* watched, QEvent* event) {
 }
 
 void Canvas::panelMouseDown(QMouseEvent* e) {
-    // FastRoute: the left button uses the tool and the right one moves the map. Other buttons do nothing (pressing the
-    // wheel used to work like the left button), nor does a second button during a drag.
-    if (e->button() != Qt::LeftButton && e->button() != Qt::RightButton) return;
-    if (movingMapWithMouseNow_ || movingActiveHandleNow_ || movingActiveLapNow_) return;
+    // FastRoute: the left button uses the tool; the right one and the wheel move the map. A second button during a drag
+    // does nothing.
+    const bool moveButton = e->button() == Qt::RightButton || e->button() == Qt::MiddleButton;
+    if (e->button() != Qt::LeftButton && !moveButton) return;
+    if (drag_->isActive() || movingActiveHandleNow_ || movingActiveLapNow_) return;
     canvasPanel_->setFocus();
     modifiers_ = e->modifiers();
-    mouseInfo_.mouseDownArgs = MouseArgs{e->position().toPoint(), e->button()};
+    mouseInfo_.mouseDownArgs = MouseArgs{e->position().toPoint(), e->button(), e->position()};
     if (!document_ || !currentSession_) {
         return;
     }
-    if (e->button() == Qt::RightButton) {
+    if (moveButton) {
         if (scrXVisible_ || scrYVisible_) beginMoveMapWithMouse();
         return;
     }
@@ -830,8 +870,8 @@ void Canvas::panelMouseDown(QMouseEvent* e) {
             if (mouseHoverHandle_) {
                 activeHandle_ = mouseHoverHandle_;
                 activeHandleOldLocation_ = activeHandle_->location();
-                const PointD p = PointD(mouseInfo_.mouseDownArgs->x() + scrX_->value() - origo_.x(),
-                                        mouseInfo_.mouseDownArgs->y() + scrY_->value() - origo_.y()) /
+                const PointD p = PointD(mouseInfo_.mouseDownArgs->x() + view_.x() - origo_.x(),
+                                        mouseInfo_.mouseDownArgs->y() + view_.y() - origo_.y()) /
                                  zoom_;
                 activeHandleOffset_ = p - mouseHoverHandle_->location();
                 beginActiveHandleMoving();
@@ -909,9 +949,9 @@ void Canvas::panelMouseMove(QMouseEvent* e) {
     const std::optional<MouseArgs> previousMoveArgs = mouseInfo_.mouseMoveArgs;
     mouseInfo_.mouseMoveArgs = MouseArgs{e->position().toPoint(), Qt::NoButton};
     if (!document_) return;
-    if (movingMapWithMouseNow_) {
-        if (mouseInfo_.mouseDownArgs && (e->buttons() & mouseInfo_.mouseDownArgs->button)) {
-            moveMapWithMouse();
+    if (drag_->isActive()) {
+        if (e->buttons() & drag_->button()) {
+            drag_->moveTo(e->position());
             return;
         }
         // The button was released where the panel could not see it.
@@ -943,7 +983,8 @@ void Canvas::panelMouseUp(QMouseEvent* e) {
     if (!mouseInfo_.mouseDownArgs || e->button() != mouseInfo_.mouseDownArgs->button) return;
     mouseInfo_.mouseUpArgs = MouseArgs{e->position().toPoint(), e->button()};
     preventScrollEvents_ = false;
-    if (movingMapWithMouseNow_) {
+    if (drag_->isActive()) {
+        drag_->moveTo(e->position());
         endMoveMapWithMouse();
     } else if (document_ && currentSession_ && e->button() == Qt::LeftButton) {
         switch (currentMouseTool_) {
@@ -974,27 +1015,24 @@ void Canvas::panelMouseUp(QMouseEvent* e) {
 void Canvas::panelMouseWheel(QWheelEvent* e) {
     const int delta = e->angleDelta().y() != 0 ? e->angleDelta().y() : e->angleDelta().x();
     const int sign = (delta > 0) - (delta < 0);
+    drag_->apply();
     if (e->modifiers() & Qt::ControlModifier)
-        setZoom(zoom_ + 0.1 * sign);
+        setZoom(zoom_ + 0.1 * sign, e->position());
     else if (e->modifiers() & Qt::ShiftModifier)
-        setScrX(std::max(0, std::min(scrXMax(), scrX_->value() - sign * 10)));
+        setScrX(view_.x() - sign * 10);
     else
-        setScrY(std::max(0, std::min(scrYMax(), scrY_->value() - sign * 10)));
-    if (movingMapWithMouseNow_ && mouseInfo_.mouseDownArgs) {
-        // The drag goes on from the new place instead of jumping back.
-        mouseInfo_.mouseDownArgs->location = e->position().toPoint();
-        rememberScrollPosition();
-    }
+        setScrY(view_.y() - sign * 10);
+    drag_->viewChanged(view_);  // a drag goes on from the new place instead of jumping back
     e->accept();
 }
 
 void Canvas::keyPressEvent(QKeyEvent* e) {
     if (e->modifiers() == Qt::ControlModifier && (e->key() == Qt::Key_Plus || e->key() == Qt::Key_Equal)) {
-        setZoom(zoom_ * (4.0 / 3.0));
+        setZoom(zoom_ * (4.0 / 3.0), cursorOnPanel());
         return;
     }
     if (e->modifiers() == Qt::ControlModifier && e->key() == Qt::Key_Minus) {
-        setZoom(zoom_ * 0.75);
+        setZoom(zoom_ * 0.75, cursorOnPanel());
         return;
     }
     QWidget::keyPressEvent(e);

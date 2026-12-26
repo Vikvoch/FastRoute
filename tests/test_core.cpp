@@ -204,6 +204,26 @@ private:
             }
         }
 
+        step_ = QStringLiteral("zoomed out");
+        // The line of a zoomed out map gets wider with lineZoom, in the same place; the default is the width of the original.
+        for (Document::RouteDrawingMode mode : {Document::RouteDrawingMode::Simple, Document::RouteDrawingMode::Extended}) {
+            const auto draw = [&](std::optional<double> lineZoom) {
+                QImage image(250, 250, QImage::Format_ARGB32_Premultiplied);
+                image.fill(Qt::transparent);
+                QPainter painter(&image);
+                painter.setRenderHint(QPainter::Antialiasing);
+                session->drawRoute(0.25, painter, mode, WaypointAttribute::Pace, std::nullopt, nullptr, lineZoom);
+                return image;
+            };
+            const QImage thin = draw(std::nullopt);
+            const QImage wide = draw(1.0);
+            QCOMPARE(draw(0.25), thin);
+            QVERIFY(countPaintedPixels(wide) > countPaintedPixels(thin) * 3 / 2);
+            for (int y = 0; y < thin.height(); y++)
+                for (int x = 0; x < thin.width(); x++)
+                    if (qAlpha(thin.pixel(x, y)) > 128) QVERIFY(qAlpha(wide.pixel(x, y)) > 128);
+        }
+
         step_ = QStringLiteral("cut");
         // Cut action round trip through the session.
         actions::CutRouteAction cut(session, ParameterizedLocation(0, 1.0), CutType::Before);

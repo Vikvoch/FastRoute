@@ -1923,6 +1923,9 @@ bool MainWindow::openDocumentWithFileName(const QString& fileNameIn, QuickRouteF
             QMessageBox::critical(this, Strings::Error_OpenDocument(), fr::format(Strings::UnrecognizedFileFormat(), fileName));
             return result;
         }
+        // FastRoute: a route line in QuickRoute's default colors becomes less transparent.
+        document->settings()->defaultSessionSettings()->replaceFaintDefaultColors();
+        for (const auto& session : *document->sessions()) session->settings()->replaceFaintDefaultColors();
         // FastRoute: adjust-route colors QuickRoute derived automatically become the opaque red default.
         for (const auto& [a, rls] : document->settings()->defaultSessionSettings()->routeLineSettingsCollection())
             rls->replaceAutomaticMonochromeColor();

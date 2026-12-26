@@ -49,7 +49,7 @@ The arrow next to **Open** lists recent files.
 A new document opens with the **Adjust route** tool selected.
 
 1. Find a place you recognise, for example the start. Drag that point of the route to where it belongs on the map.
-   This creates a handle.
+   This creates a handle, a blue point with a white rim.
 2. Do the same near the finish. The route now has roughly the right position, size and direction.
 3. Go through the course and drag the route into place where it is still off, for example at controls and path
    junctions.
@@ -200,9 +200,9 @@ needs times.
 
 | On the map | |
 |---|---|
-| Drag an empty place, or drag with the right button | move the map |
+| Drag with the right button or the wheel held down, or drag an empty place | move the map |
 | Drag the route with the left button | adjust it, with the **Adjust route** tool |
-| Ctrl + wheel, Ctrl + plus / minus | zoom |
+| Ctrl + wheel, Ctrl + plus / minus | zoom in and out at the mouse cursor |
 | Wheel, Shift + wheel | scroll up and down, sideways |
 
 | Shortcut | |
