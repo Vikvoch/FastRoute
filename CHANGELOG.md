@@ -6,6 +6,8 @@ Maintained by the coding agents (see AGENTS.md); `tools\release.cmd` turns [Unre
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-26
+
 - New: Czech translation.
 - New: help button with the user guide (F1), what's new, reporting a problem, updates and About, which tells more about FastRoute.
 - New: change the map image or the route file of the open document in Edit event. The Event information window is gone; Edit event shows the same.
