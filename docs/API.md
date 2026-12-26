@@ -205,6 +205,7 @@ FastRoute reads the latest release of `Vikvoch/FastRoute` from the GitHub API at
 - The tag `vX.Y.Z` is the version, and the release notes are shown in the update window.
 - The installer is the asset whose name ends in `-windows-Setup.exe`. Do not rename it.
 - Drafts are ignored.
+- A window opened for another map of an event (`/map <document>`) does not check at its start.
 
 ## Testing without the real services
 

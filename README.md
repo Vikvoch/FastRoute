@@ -16,6 +16,7 @@ It is a C++20 / Qt 6 rewrite of QuickRoute 2.4 by Mats Troeng and works with the
 - **Upload** of an event with its map and route to your own event database website.
 - **Map exchange:** several maps in one event, each with the part of the route run on it.
 - **More maps:** HEIC/HEIF phone photos, PDF and WebP.
+- **Map editing:** rotate, crop or resize the map after adjusting the route; the route moves along.
 - **More routes:** KML/KMZ, IGC, NMEA, Suunto, TrainingPeaks PWX and gzip-compressed files.
 - **Compact light interface**, an installer, a portable version and updates from within the app.
 
